@@ -1,0 +1,840 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
+import 'package:split_us/core/utils/settlement_calculator.dart';
+import 'package:split_us/data/models/expense_model.dart';
+import 'package:split_us/data/models/group_model.dart';
+import 'package:split_us/data/models/member_model.dart';
+import 'package:split_us/data/models/settlement_model.dart';
+import 'package:split_us/data/repositories/expense_repository.dart';
+import 'package:split_us/data/repositories/member_repository.dart';
+import 'package:split_us/presentation/blocs/expense/expense_bloc.dart';
+import 'package:split_us/presentation/blocs/expense/expense_event.dart';
+import 'package:split_us/presentation/blocs/expense/expense_state.dart';
+import 'package:split_us/presentation/blocs/group/group_bloc.dart';
+import 'package:split_us/presentation/blocs/group/group_event.dart';
+import 'package:split_us/presentation/blocs/member/member_bloc.dart';
+import 'package:split_us/presentation/blocs/member/member_event.dart';
+import 'package:split_us/presentation/blocs/member/member_state.dart';
+import 'package:split_us/presentation/widgets/add_expense_dialog.dart';
+import 'package:split_us/presentation/widgets/add_group_dialog.dart';
+import 'package:split_us/presentation/widgets/add_member_dialog.dart';
+
+final _currencyFmt = NumberFormat('#,###', 'ko_KR');
+String _fmt(double v) => '${_currencyFmt.format(v.round())}원';
+
+// ─── Mobile: full Scaffold page ──────────────────────────────────────────────
+
+class GroupDetailPage extends StatelessWidget {
+  final GroupModel group;
+  const GroupDetailPage({super.key, required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (ctx) => MemberBloc(ctx.read<MemberRepository>())
+            ..add(LoadMembers(group.id)),
+        ),
+        BlocProvider(
+          create: (ctx) => ExpenseBloc(ctx.read<ExpenseRepository>())
+            ..add(LoadExpenses(group.id)),
+        ),
+      ],
+      child: _GroupDetailScaffold(group: group),
+    );
+  }
+}
+
+class _GroupDetailScaffold extends StatelessWidget {
+  final GroupModel group;
+  const _GroupDetailScaffold({required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(group.name),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: '그룹 수정',
+              onPressed: () => showDialog(
+                context: context,
+                builder: (_) => BlocProvider.value(
+                  value: context.read<GroupBloc>(),
+                  child: AddGroupDialog(initial: group),
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: '그룹 삭제',
+              onPressed: () => _confirmDelete(context),
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.people_outline), text: '멤버'),
+              Tab(icon: Icon(Icons.receipt_long_outlined), text: '지출'),
+              Tab(icon: Icon(Icons.calculate_outlined), text: '정산'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            MembersTab(group: group),
+            ExpensesTab(group: group),
+            const SettlementTab(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('그룹 삭제'),
+        content: Text('"${group.name}" 그룹을 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () {
+              context.read<GroupBloc>().add(DeleteGroup(group.id));
+              Navigator.of(context).pop();
+              Navigator.of(context).pop();
+            },
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Web: embedded panel (no Scaffold) ───────────────────────────────────────
+
+class GroupDetailContent extends StatelessWidget {
+  final GroupModel group;
+  const GroupDetailContent({super.key, required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (c) => MemberBloc(c.read<MemberRepository>())
+            ..add(LoadMembers(group.id)),
+        ),
+        BlocProvider(
+          create: (c) => ExpenseBloc(c.read<ExpenseRepository>())
+            ..add(LoadExpenses(group.id)),
+        ),
+      ],
+      child: _GroupDetailPanelBody(group: group),
+    );
+  }
+}
+
+// Parent (home_page.dart) wraps this in SizedBox(height: h) so the
+// Column + Expanded receives bounded constraints.
+class _GroupDetailPanelBody extends StatelessWidget {
+  final GroupModel group;
+  const _GroupDetailPanelBody({required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return DefaultTabController(
+      length: 3,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Panel header ──────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(group.name,
+                          style: Theme.of(context).textTheme.headlineSmall),
+                      if (group.description.isNotEmpty)
+                        Text(
+                          group.description,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(color: cs.onSurfaceVariant),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: '그룹 수정',
+                  onPressed: () => showDialog(
+                    context: context,
+                    builder: (_) => BlocProvider.value(
+                      value: context.read<GroupBloc>(),
+                      child: AddGroupDialog(initial: group),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: '그룹 삭제',
+                  onPressed: () => _confirmDeletePanel(context),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          const TabBar(
+            tabs: [
+              Tab(text: '멤버'),
+              Tab(text: '지출'),
+              Tab(text: '정산'),
+            ],
+          ),
+          const Divider(height: 1),
+          // ── Tab content fills remaining height ────────────────────────
+          Expanded(
+            child: TabBarView(
+              children: [
+                MembersTab(group: group),
+                ExpensesTab(group: group),
+                const SettlementTab(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeletePanel(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('그룹 삭제'),
+        content: Text('"${group.name}" 그룹을 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () {
+              context.read<GroupBloc>().add(DeleteGroup(group.id));
+              Navigator.of(context).pop();
+            },
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Members Tab ─────────────────────────────────────────────────────────────
+
+class MembersTab extends StatelessWidget {
+  final GroupModel group;
+  const MembersTab({super.key, required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<MemberBloc, MemberState>(
+      builder: (context, state) {
+        final count = state is MemberLoaded ? state.members.length : 0;
+        return Column(
+          children: [
+            _TabActionBar(
+              title: '멤버 $count명',
+              onAdd: () => showDialog(
+                context: context,
+                builder: (_) => BlocProvider.value(
+                  value: context.read<MemberBloc>(),
+                  child: AddMemberDialog(groupId: group.id),
+                ),
+              ),
+            ),
+            Expanded(child: _buildBody(context, state)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(BuildContext context, MemberState state) {
+    if (state is MemberLoading || state is MemberInitial) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (state is MemberError) {
+      return Center(child: Text('오류: ${state.message}'));
+    }
+    if (state is MemberLoaded) {
+      if (state.members.isEmpty) {
+        return const _EmptyHint(
+          icon: Icons.people_outline,
+          message: '멤버가 없습니다.\n추가 버튼으로 멤버를 추가하세요.',
+        );
+      }
+      return ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: state.members.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (ctx, i) =>
+            _MemberCard(group: group, member: state.members[i]),
+      );
+    }
+    return const SizedBox();
+  }
+}
+
+class _MemberCard extends StatelessWidget {
+  final GroupModel group;
+  final MemberModel member;
+  const _MemberCard({required this.group, required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: cs.primaryContainer,
+          child: Text(
+            member.name.isNotEmpty ? member.name[0].toUpperCase() : '?',
+            style: TextStyle(
+              color: cs.onPrimaryContainer,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        title: Text(member.name),
+        subtitle: Text(
+          '${DateFormat('yyyy.MM.dd').format(member.joinedAt)} 참여',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              onPressed: () => showDialog(
+                context: context,
+                builder: (_) => BlocProvider.value(
+                  value: context.read<MemberBloc>(),
+                  child: AddMemberDialog(groupId: group.id, initial: member),
+                ),
+              ),
+            ),
+            IconButton(
+              icon: Icon(Icons.delete_outline,
+                  size: 20, color: cs.error),
+              onPressed: () => _confirmDelete(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('멤버 삭제'),
+        content: Text('"${member.name}"을 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () {
+              context.read<MemberBloc>().add(
+                    DeleteMember(groupId: group.id, memberId: member.id),
+                  );
+              Navigator.of(context).pop();
+            },
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Expenses Tab ─────────────────────────────────────────────────────────────
+
+class ExpensesTab extends StatelessWidget {
+  final GroupModel group;
+  const ExpensesTab({super.key, required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<MemberBloc, MemberState>(
+      builder: (context, memberState) {
+        final members = memberState is MemberLoaded
+            ? memberState.members
+            : <MemberModel>[];
+        return BlocBuilder<ExpenseBloc, ExpenseState>(
+          builder: (context, expenseState) {
+            final count = expenseState is ExpenseLoaded
+                ? expenseState.expenses.length
+                : 0;
+            return Column(
+              children: [
+                _TabActionBar(
+                  title: '지출 $count건',
+                  onAdd: members.isEmpty
+                      ? null
+                      : () => showDialog(
+                            context: context,
+                            builder: (_) => BlocProvider.value(
+                              value: context.read<ExpenseBloc>(),
+                              child: AddExpenseDialog(
+                                groupId: group.id,
+                                members: members,
+                              ),
+                            ),
+                          ),
+                  addTooltip:
+                      members.isEmpty ? '멤버를 먼저 추가해주세요' : '지출 추가',
+                ),
+                Expanded(
+                    child: _buildBody(context, expenseState, members)),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    ExpenseState state,
+    List<MemberModel> members,
+  ) {
+    if (state is ExpenseLoading || state is ExpenseInitial) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (state is ExpenseError) {
+      return Center(child: Text('오류: ${state.message}'));
+    }
+    if (state is ExpenseLoaded) {
+      if (state.expenses.isEmpty) {
+        return const _EmptyHint(
+          icon: Icons.receipt_long_outlined,
+          message: '지출이 없습니다.\n추가 버튼으로 지출을 기록하세요.',
+        );
+      }
+      final memberMap = {for (final m in members) m.id: m.name};
+      return ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: state.expenses.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (ctx, i) => _ExpenseCard(
+          group: group,
+          expense: state.expenses[i],
+          members: members,
+          memberMap: memberMap,
+        ),
+      );
+    }
+    return const SizedBox();
+  }
+}
+
+class _ExpenseCard extends StatelessWidget {
+  final GroupModel group;
+  final ExpenseModel expense;
+  final List<MemberModel> members;
+  final Map<String, String> memberMap;
+
+  const _ExpenseCard({
+    required this.group,
+    required this.expense,
+    required this.members,
+    required this.memberMap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final paidByName = memberMap[expense.paidBy] ?? expense.paidBy;
+    final splitNames =
+        expense.splitWith.map((id) => memberMap[id] ?? id).join(', ');
+    final perPerson = expense.splitWith.isNotEmpty
+        ? expense.amount / expense.splitWith.length
+        : expense.amount;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(expense.title,
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$paidByName 결제 · 1인당 ${_fmt(perPerson)}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                  Text(
+                    '분담: $splitNames',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              _fmt(expense.amount),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: cs.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            PopupMenuButton<String>(
+              onSelected: (v) {
+                if (v == 'edit') {
+                  showDialog(
+                    context: context,
+                    builder: (_) => BlocProvider.value(
+                      value: context.read<ExpenseBloc>(),
+                      child: AddExpenseDialog(
+                        groupId: group.id,
+                        members: members,
+                        initial: expense,
+                      ),
+                    ),
+                  );
+                } else if (v == 'delete') {
+                  context
+                      .read<ExpenseBloc>()
+                      .add(DeleteExpense(expense.id));
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('수정')),
+                PopupMenuItem(value: 'delete', child: Text('삭제')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Settlement Tab ───────────────────────────────────────────────────────────
+
+class SettlementTab extends StatelessWidget {
+  const SettlementTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<MemberBloc, MemberState>(
+      builder: (context, memberState) {
+        return BlocBuilder<ExpenseBloc, ExpenseState>(
+          builder: (context, expenseState) {
+            // 에러 상태 처리
+            if (memberState is MemberError) {
+              return Center(child: Text('멤버 로딩 오류: ${memberState.message}'));
+            }
+            if (expenseState is ExpenseError) {
+              return Center(child: Text('지출 로딩 오류: ${expenseState.message}'));
+            }
+            // 로딩 중
+            if (memberState is! MemberLoaded ||
+                expenseState is! ExpenseLoaded) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final summary = SettlementCalculator.calculate(
+              memberState.members,
+              expenseState.expenses,
+            );
+            return _SettlementView(
+              members: memberState.members,
+              summary: summary,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _SettlementView extends StatelessWidget {
+  final List<MemberModel> members;
+  final SettlementSummary summary;
+
+  const _SettlementView({
+    required this.members,
+    required this.summary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    if (members.isEmpty) {
+      return const _EmptyHint(
+        icon: Icons.calculate_outlined,
+        message: '멤버를 추가하면 정산 결과를 확인할 수 있습니다.',
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Summary card
+        Card(
+          color: cs.primaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                _SummaryRow(
+                  label: '총 지출',
+                  value: _fmt(summary.totalExpenses),
+                  bold: true,
+                ),
+                const SizedBox(height: 8),
+                _SummaryRow(
+                  label: '1인당 평균 부담',
+                  value: _fmt(summary.perPersonShare),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('멤버별 현황',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        ...members.map((m) {
+          final balance = summary.balances[m.id] ?? 0.0;
+          final isPositive = balance > 0.01;
+          final isNegative = balance < -0.01;
+          return Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: cs.primaryContainer,
+                child: Text(
+                  m.name.isNotEmpty ? m.name[0].toUpperCase() : '?',
+                  style: TextStyle(color: cs.onPrimaryContainer),
+                ),
+              ),
+              title: Text(m.name),
+              trailing: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    isPositive
+                        ? '+${_fmt(balance)}'
+                        : isNegative
+                            ? '-${_fmt(-balance)}'
+                            : '정산 완료',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isPositive
+                          ? Colors.green.shade700
+                          : isNegative
+                              ? cs.error
+                              : cs.onSurface,
+                    ),
+                  ),
+                  if (isPositive || isNegative)
+                    Text(
+                      isPositive ? '받을 금액' : '줄 금액',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
+              ),
+            ),
+          );
+        }),
+        if (summary.transactions.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('정산 방법',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ...summary.transactions.map((t) => Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: cs.errorContainer,
+                    child:
+                        Icon(Icons.arrow_forward, size: 16, color: cs.error),
+                  ),
+                  title: RichText(
+                    text: TextSpan(
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      children: [
+                        TextSpan(
+                          text: t.fromName,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const TextSpan(text: '  →  '),
+                        TextSpan(
+                          text: t.toName,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ),
+                  trailing: Text(
+                    _fmt(t.amount),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: cs.primary,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              )),
+        ],
+        if (summary.transactions.isEmpty && summary.totalExpenses > 0)
+          Card(
+            color: Colors.green.shade50,
+            child: ListTile(
+              leading:
+                  Icon(Icons.check_circle, color: Colors.green.shade700),
+              title: const Text('모든 정산이 완료되었습니다!'),
+            ),
+          ),
+        if (summary.totalExpenses == 0)
+          const _EmptyHint(
+            icon: Icons.receipt_long_outlined,
+            message: '지출을 추가하면 정산 결과가 표시됩니다.',
+          ),
+      ],
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool bold;
+  const _SummaryRow(
+      {required this.label, required this.value, this.bold = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label,
+            style: TextStyle(color: cs.onPrimaryContainer, fontSize: 14)),
+        Text(
+          value,
+          style: TextStyle(
+            color: cs.onPrimaryContainer,
+            fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+            fontSize: bold ? 20 : 14,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Shared small widgets ─────────────────────────────────────────────────────
+
+class _TabActionBar extends StatelessWidget {
+  final String title;
+  final VoidCallback? onAdd;
+  final String? addTooltip;
+  const _TabActionBar({required this.title, this.onAdd, this.addTooltip});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+      child: Row(
+        children: [
+          Text(title,
+              style: Theme.of(context).textTheme.titleSmall),
+          const Spacer(),
+          Tooltip(
+            message: addTooltip ?? '추가',
+            child: FilledButton.tonalIcon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('추가'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyHint extends StatelessWidget {
+  final IconData icon;
+  final String message;
+  const _EmptyHint({required this.icon, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon,
+              size: 64,
+              color: Theme.of(context).colorScheme.outlineVariant),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
