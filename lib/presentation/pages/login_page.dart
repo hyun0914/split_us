@@ -19,6 +19,8 @@ class LoginPage extends StatelessWidget {
               SnackBar(
                 content: Text(state.message),
                 backgroundColor: cs.error,
+                duration: const Duration(seconds: 6),
+                behavior: SnackBarBehavior.floating,
               ),
             );
           }

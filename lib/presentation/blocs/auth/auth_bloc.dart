@@ -29,9 +29,32 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthLoading());
     try {
       await _repo.signInWithGoogle();
-      // 로그인 성공 후 AuthUserChanged 스트림이 자동으로 AuthAuthenticated 발행
+      // 성공 시 AuthUserChanged 스트림이 AuthAuthenticated 발행
+    } on FirebaseAuthException catch (e) {
+      // 팝업을 사용자가 직접 닫은 경우는 에러가 아님
+      if (e.code == 'popup-closed-by-user' ||
+          e.code == 'cancelled-popup-request') {
+        emit(AuthUnauthenticated());
+      } else {
+        emit(AuthError(_toKoreanError(e)));
+      }
     } catch (e) {
-      emit(AuthError('로그인에 실패했습니다. 다시 시도해주세요.'));
+      emit(AuthError('로그인 오류: $e'));
+    }
+  }
+
+  String _toKoreanError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'operation-not-allowed':
+        return 'Google 로그인이 비활성화되어 있습니다.\n'
+            'Firebase Console → Authentication → Sign-in methods에서 Google을 활성화해주세요.';
+      case 'unauthorized-domain':
+        return '현재 도메인이 Firebase 프로젝트에 등록되지 않았습니다.\n'
+            'Firebase Console → Authentication → Settings → Authorized domains에서 추가해주세요.';
+      case 'popup-blocked':
+        return '팝업이 차단되었습니다. 브라우저 팝업 차단을 해제해주세요.';
+      default:
+        return '로그인 실패 [${e.code}]\n${e.message ?? ''}';
     }
   }
 

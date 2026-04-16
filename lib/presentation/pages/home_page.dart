@@ -138,6 +138,11 @@ class _HomePageState extends State<HomePage> {
         centerTitle: false,
         actions: [
           IconButton(
+            icon: const Icon(Icons.developer_mode_outlined),
+            tooltip: '개발자 도구',
+            onPressed: () => context.push('/admin'),
+          ),
+          IconButton(
             icon: const Icon(Icons.logout),
             tooltip: '로그아웃',
             onPressed: () => context
