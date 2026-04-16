@@ -110,13 +110,19 @@ void main() {
   // ── GroupModel ────────────────────────────────────────────────────────────
   group('GroupModel', () {
     final base = GroupModel(
-        id: '1', name: '여행', description: '제주도', createdAt: DateTime(2024));
+      id: '1',
+      name: '여행',
+      description: '제주도',
+      ownerId: 'user-1',
+      createdAt: DateTime(2024),
+    );
 
     test('copyWith replaces name only', () {
       final updated = base.copyWith(name: '회식');
       expect(updated.name, '회식');
       expect(updated.description, '제주도');
       expect(updated.id, '1');
+      expect(updated.ownerId, 'user-1');
     });
 
     test('copyWith replaces description only', () {
@@ -129,6 +135,7 @@ void main() {
       final map = base.toFirestore();
       expect(map.containsKey('name'), isTrue);
       expect(map.containsKey('description'), isTrue);
+      expect(map.containsKey('ownerId'), isTrue);
       expect(map.containsKey('createdAt'), isTrue);
     });
   });
@@ -176,8 +183,9 @@ void main() {
 
   // ── GroupBloc events & states ─────────────────────────────────────────────
   group('GroupEvent props', () {
-    test('LoadGroups props is empty', () {
-      expect(const LoadGroups().props, isEmpty);
+    test('LoadGroups props contains userId', () {
+      const e = LoadGroups('user-123');
+      expect(e.props, contains('user-123'));
     });
 
     test('AddGroup props contains name and description', () {
@@ -192,7 +200,9 @@ void main() {
 
     test('UpdateGroup props contains group id', () {
       final g = GroupModel(
-          id: 'g99', name: 'X', description: '', createdAt: DateTime(2024));
+        id: 'g99', name: 'X', description: '', ownerId: 'u1',
+        createdAt: DateTime(2024),
+      );
       final e = UpdateGroup(g);
       expect(e.props, contains('g99'));
     });
@@ -201,7 +211,10 @@ void main() {
   group('GroupState props', () {
     test('GroupLoaded holds groups list', () {
       final groups = [
-        GroupModel(id: '1', name: 'A', description: '', createdAt: DateTime(2024)),
+        GroupModel(
+          id: '1', name: 'A', description: '', ownerId: 'u1',
+          createdAt: DateTime(2024),
+        ),
       ];
       final state = GroupLoaded(groups);
       expect(state.groups.length, 1);

@@ -7,6 +7,7 @@ import 'group_state.dart';
 class GroupBloc extends Bloc<GroupEvent, GroupState> {
   final GroupRepository _repo;
   StreamSubscription? _sub;
+  String? _userId; // LoadGroups 이후 AddGroup 등에서 사용
 
   GroupBloc(this._repo) : super(GroupInitial()) {
     on<LoadGroups>(_onLoad);
@@ -20,17 +21,19 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
   }
 
   void _onLoad(LoadGroups event, Emitter<GroupState> emit) {
+    _userId = event.userId;
     emit(GroupLoading());
     _sub?.cancel();
-    _sub = _repo.watchGroups().listen(
+    _sub = _repo.watchGroups(_userId!).listen(
       (groups) => add(GroupsDataReceived(groups)),
       onError: (e) => add(GroupsErrorReceived(e.toString())),
     );
   }
 
   Future<void> _onAdd(AddGroup event, Emitter<GroupState> emit) async {
+    if (_userId == null) return;
     try {
-      await _repo.addGroup(event.name, event.description);
+      await _repo.addGroup(event.name, event.description, _userId!);
     } catch (e) {
       emit(GroupError(e.toString()));
     }

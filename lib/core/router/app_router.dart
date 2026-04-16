@@ -1,11 +1,47 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:split_us/core/utils/responsive.dart';
 import 'package:split_us/presentation/pages/group_detail_page.dart';
 import 'package:split_us/presentation/pages/home_page.dart';
+import 'package:split_us/presentation/pages/login_page.dart';
+
+/// Firebase auth 상태 변화를 GoRouter에 전달하는 Notifier
+class _AuthStateNotifier extends ChangeNotifier {
+  _AuthStateNotifier() {
+    _sub = FirebaseAuth.instance
+        .authStateChanges()
+        .listen((_) => notifyListeners());
+  }
+
+  StreamSubscription<User?>? _sub;
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+}
+
+final _authNotifier = _AuthStateNotifier();
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/',
+  refreshListenable: _authNotifier,
+  redirect: (context, state) {
+    final isLoggedIn = FirebaseAuth.instance.currentUser != null;
+    final isLoginRoute = state.matchedLocation == '/login';
+
+    if (!isLoggedIn && !isLoginRoute) return '/login';
+    if (isLoggedIn && isLoginRoute) return '/';
+    return null;
+  },
   routes: [
+    GoRoute(
+      path: '/login',
+      builder: (context, state) => const LoginPage(),
+    ),
     GoRoute(
       path: '/',
       builder: (context, state) => const HomePage(),
@@ -15,7 +51,7 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) {
         final groupId = state.pathParameters['groupId']!;
         // 웹: 사이드바+패널 레이아웃으로 해당 그룹 바로 열기
-        // 모바일: GroupDetailPage를 스택에 push오
+        // 모바일: GroupDetailPage를 스택에 push
         if (Responsive.isWeb(context)) {
           return HomePage(initialGroupId: groupId);
         }

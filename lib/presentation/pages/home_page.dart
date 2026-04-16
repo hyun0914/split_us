@@ -3,6 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:split_us/core/utils/responsive.dart';
 import 'package:split_us/data/models/group_model.dart';
+import 'package:split_us/presentation/blocs/auth/auth_bloc.dart';
+import 'package:split_us/presentation/blocs/auth/auth_event.dart';
+import 'package:split_us/presentation/blocs/auth/auth_state.dart';
 import 'package:split_us/presentation/blocs/group/group_bloc.dart';
 import 'package:split_us/presentation/blocs/group/group_state.dart';
 import 'package:split_us/presentation/pages/group_detail_page.dart';
@@ -132,6 +135,15 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('SplitUs'),
         centerTitle: false,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: '로그아웃',
+            onPressed: () => context
+                .read<AuthBloc>()
+                .add(const AuthSignOutRequested()),
+          ),
+        ],
       ),
       body: _GroupListView(
         onGroupTap: (group) => context.push('/group/${group.id}'),
@@ -183,8 +195,86 @@ class _WebSidebarHeader extends StatelessWidget {
               ),
             ),
           ),
+          _UserAvatarButton(),
         ],
       ),
+    );
+  }
+}
+
+class _UserAvatarButton extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return BlocBuilder<AuthBloc, AuthState>(
+      builder: (context, state) {
+        final user = state is AuthAuthenticated ? state.user : null;
+        final photoUrl = user?.photoURL;
+        final initial = user?.displayName?.isNotEmpty == true
+            ? user!.displayName![0].toUpperCase()
+            : user?.email?.isNotEmpty == true
+                ? user!.email![0].toUpperCase()
+                : '?';
+
+        return PopupMenuButton<String>(
+          tooltip: '계정 메뉴',
+          onSelected: (value) {
+            if (value == 'signout') {
+              context.read<AuthBloc>().add(const AuthSignOutRequested());
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              enabled: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user?.displayName ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  if (user?.email != null)
+                    Text(
+                      user!.email!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            const PopupMenuItem(
+              value: 'signout',
+              child: Row(
+                children: [
+                  Icon(Icons.logout, size: 18),
+                  SizedBox(width: 8),
+                  Text('로그아웃'),
+                ],
+              ),
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: cs.primary,
+              foregroundImage:
+                  photoUrl != null ? NetworkImage(photoUrl) : null,
+              child: Text(
+                initial,
+                style: TextStyle(
+                  color: cs.onPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

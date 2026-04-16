@@ -8,7 +8,10 @@ abstract class GroupEvent extends Equatable {
 }
 
 class LoadGroups extends GroupEvent {
-  const LoadGroups();
+  final String userId;
+  const LoadGroups(this.userId);
+  @override
+  List<Object?> get props => [userId];
 }
 
 class AddGroup extends GroupEvent {
