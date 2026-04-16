@@ -107,6 +107,7 @@ class _HomePageState extends State<HomePage> {
                         },
                       ),
                     ),
+                    _AdminFooterLink(),
                   ],
                 ),
               ),
@@ -406,6 +407,33 @@ class _EmptyGroupsHint extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AdminFooterLink extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => context.push('/admin'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: cs.outlineVariant)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.developer_mode_outlined,
+                size: 16, color: cs.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Text(
+              '개발자 도구',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }

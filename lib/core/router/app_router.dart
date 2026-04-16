@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:split_us/core/utils/responsive.dart';
+import 'package:split_us/presentation/pages/admin_page.dart';
 import 'package:split_us/presentation/pages/group_detail_page.dart';
 import 'package:split_us/presentation/pages/home_page.dart';
 import 'package:split_us/presentation/pages/login_page.dart';
@@ -45,6 +46,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/',
       builder: (context, state) => const HomePage(),
+    ),
+    GoRoute(
+      path: '/admin',
+      builder: (context, state) => const AdminPage(),
     ),
     GoRoute(
       path: '/group/:groupId',
