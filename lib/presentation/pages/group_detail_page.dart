@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:split_us/core/utils/settlement_calculator.dart';
 import 'package:split_us/data/models/expense_model.dart';
@@ -13,6 +15,7 @@ import 'package:split_us/presentation/blocs/expense/expense_event.dart';
 import 'package:split_us/presentation/blocs/expense/expense_state.dart';
 import 'package:split_us/presentation/blocs/group/group_bloc.dart';
 import 'package:split_us/presentation/blocs/group/group_event.dart';
+import 'package:split_us/presentation/blocs/group/group_state.dart';
 import 'package:split_us/presentation/blocs/member/member_bloc.dart';
 import 'package:split_us/presentation/blocs/member/member_event.dart';
 import 'package:split_us/presentation/blocs/member/member_state.dart';
@@ -22,6 +25,30 @@ import 'package:split_us/presentation/widgets/add_member_dialog.dart';
 
 final _currencyFmt = NumberFormat('#,###', 'ko_KR');
 String _fmt(double v) => '${_currencyFmt.format(v.round())}원';
+
+// ─── 모바일 딥링크용: groupId → GroupModel 조회 후 GroupDetailPage 렌더 ────────
+
+class GroupDetailRoute extends StatelessWidget {
+  final String groupId;
+  const GroupDetailRoute({super.key, required this.groupId});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<GroupBloc, GroupState>(
+      builder: (context, state) {
+        if (state is GroupLoaded) {
+          final matches = state.groups.where((g) => g.id == groupId);
+          if (matches.isNotEmpty) return GroupDetailPage(group: matches.first);
+          // 그룹을 찾을 수 없으면 홈으로
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) context.go('/');
+          });
+        }
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      },
+    );
+  }
+}
 
 // ─── Mobile: full Scaffold page ──────────────────────────────────────────────
 
@@ -88,7 +115,7 @@ class _GroupDetailScaffold extends StatelessWidget {
           children: [
             MembersTab(group: group),
             ExpensesTab(group: group),
-            const SettlementTab(),
+            SettlementTab(groupName: group.name),
           ],
         ),
       ),
@@ -220,7 +247,7 @@ class _GroupDetailPanelBody extends StatelessWidget {
               children: [
                 MembersTab(group: group),
                 ExpensesTab(group: group),
-                const SettlementTab(),
+                SettlementTab(groupName: group.name),
               ],
             ),
           ),
@@ -567,7 +594,8 @@ class _ExpenseCard extends StatelessWidget {
 // ─── Settlement Tab ───────────────────────────────────────────────────────────
 
 class SettlementTab extends StatelessWidget {
-  const SettlementTab({super.key});
+  final String groupName;
+  const SettlementTab({super.key, required this.groupName});
 
   @override
   Widget build(BuildContext context) {
@@ -594,6 +622,7 @@ class SettlementTab extends StatelessWidget {
             return _SettlementView(
               members: memberState.members,
               summary: summary,
+              groupName: groupName,
             );
           },
         );
@@ -605,10 +634,12 @@ class SettlementTab extends StatelessWidget {
 class _SettlementView extends StatelessWidget {
   final List<MemberModel> members;
   final SettlementSummary summary;
+  final String groupName;
 
   const _SettlementView({
     required this.members,
     required this.summary,
+    required this.groupName,
   });
 
   @override
@@ -642,6 +673,26 @@ class _SettlementView extends StatelessWidget {
                   label: '1인당 평균 부담',
                   value: _fmt(summary.perPersonShare),
                 ),
+                if (summary.totalExpenses > 0) ...[
+                  const SizedBox(height: 12),
+                  Divider(
+                      color: cs.onPrimaryContainer.withValues(alpha: 0.2)),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.copy_outlined, size: 16),
+                      label: const Text('정산 결과 복사'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: cs.onPrimaryContainer,
+                        side: BorderSide(
+                          color: cs.onPrimaryContainer.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      onPressed: () => _copyToClipboard(context),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -748,6 +799,37 @@ class _SettlementView extends StatelessWidget {
             message: '지출을 추가하면 정산 결과가 표시됩니다.',
           ),
       ],
+    );
+  }
+}
+
+extension on _SettlementView {
+  String _buildCopyText() {
+    final buf = StringBuffer();
+    buf.writeln('[SplitUs 정산 결과] $groupName');
+    buf.writeln();
+    buf.writeln('총 지출: ${_fmt(summary.totalExpenses)}');
+    buf.writeln('1인당 평균: ${_fmt(summary.perPersonShare)}');
+    if (summary.transactions.isNotEmpty) {
+      buf.writeln();
+      buf.writeln('[정산 방법]');
+      for (final t in summary.transactions) {
+        buf.writeln('${t.fromName} → ${t.toName}: ${_fmt(t.amount)}');
+      }
+    } else {
+      buf.writeln();
+      buf.writeln('모든 정산이 완료되었습니다!');
+    }
+    return buf.toString().trimRight();
+  }
+
+  void _copyToClipboard(BuildContext context) {
+    Clipboard.setData(ClipboardData(text: _buildCopyText()));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('정산 결과가 클립보드에 복사되었습니다'),
+        duration: Duration(seconds: 2),
+      ),
     );
   }
 }

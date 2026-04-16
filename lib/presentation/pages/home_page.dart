@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:split_us/core/utils/responsive.dart';
 import 'package:split_us/data/models/group_model.dart';
 import 'package:split_us/presentation/blocs/group/group_bloc.dart';
@@ -8,7 +9,10 @@ import 'package:split_us/presentation/pages/group_detail_page.dart';
 import 'package:split_us/presentation/widgets/add_group_dialog.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  /// URL에서 넘어온 groupId (딥링크 진입 시 해당 그룹을 자동 선택)
+  final String? initialGroupId;
+
+  const HomePage({super.key, this.initialGroupId});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -17,25 +21,58 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   GroupModel? _selectedGroup;
 
+  // didChangeDependencies에서 한 번만 초기 그룹 탐색
+  bool _initialResolved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialResolved && widget.initialGroupId != null) {
+      final state = context.read<GroupBloc>().state;
+      if (state is GroupLoaded) {
+        _resolveInitialGroup(state.groups);
+      }
+    }
+  }
+
+  void _resolveInitialGroup(List<GroupModel> groups) {
+    if (_initialResolved || widget.initialGroupId == null) return;
+    final matches = groups.where((g) => g.id == widget.initialGroupId);
+    if (matches.isNotEmpty) {
+      setState(() {
+        _selectedGroup = matches.first;
+        _initialResolved = true;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isWeb = Responsive.isWeb(context);
 
-    // Listen for group deletions to clear selected group
     return BlocListener<GroupBloc, GroupState>(
       listener: (context, state) {
-        if (_selectedGroup != null && state is GroupLoaded) {
-          final stillExists =
-              state.groups.any((g) => g.id == _selectedGroup!.id);
-          if (!stillExists) {
-            setState(() => _selectedGroup = null);
-          } else {
-            // Update selected group data if it was edited
-            final updated =
-                state.groups.firstWhere((g) => g.id == _selectedGroup!.id);
-            if (updated.name != _selectedGroup!.name ||
-                updated.description != _selectedGroup!.description) {
-              setState(() => _selectedGroup = updated);
+        if (state is GroupLoaded) {
+          // 딥링크로 진입했으나 첫 프레임에 그룹이 없었던 경우 재시도
+          if (!_initialResolved && widget.initialGroupId != null) {
+            _resolveInitialGroup(state.groups);
+          }
+
+          // 선택된 그룹이 삭제되었으면 패널 닫기
+          if (_selectedGroup != null) {
+            final stillExists =
+                state.groups.any((g) => g.id == _selectedGroup!.id);
+            if (!stillExists) {
+              setState(() => _selectedGroup = null);
+              context.go('/');
+            } else {
+              // 그룹 이름/설명이 수정된 경우 반영
+              final updated =
+                  state.groups.firstWhere((g) => g.id == _selectedGroup!.id);
+              if (updated.name != _selectedGroup!.name ||
+                  updated.description != _selectedGroup!.description) {
+                setState(() => _selectedGroup = updated);
+              }
             }
           }
         }
@@ -52,7 +89,6 @@ class _HomePageState extends State<HomePage> {
           final h = constraints.maxHeight;
           return Row(
             children: [
-              // Sidebar – explicit height so Column+Expanded works
               SizedBox(
                 width: 300,
                 height: h,
@@ -62,15 +98,16 @@ class _HomePageState extends State<HomePage> {
                     Expanded(
                       child: _GroupListView(
                         selectedGroupId: _selectedGroup?.id,
-                        onGroupTap: (group) =>
-                            setState(() => _selectedGroup = group),
+                        onGroupTap: (group) {
+                          setState(() => _selectedGroup = group);
+                          context.go('/group/${group.id}');
+                        },
                       ),
                     ),
                   ],
                 ),
               ),
               const VerticalDivider(width: 1, thickness: 1),
-              // Main panel – explicit height passes bounded constraints down
               Expanded(
                 child: SizedBox(
                   height: h,
@@ -97,14 +134,7 @@ class _HomePageState extends State<HomePage> {
         centerTitle: false,
       ),
       body: _GroupListView(
-        onGroupTap: (group) => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => BlocProvider.value(
-              value: context.read<GroupBloc>(),
-              child: GroupDetailPage(group: group),
-            ),
-          ),
-        ),
+        onGroupTap: (group) => context.push('/group/${group.id}'),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showDialog(
@@ -233,8 +263,7 @@ class _GroupListTile extends StatelessWidget {
       selectedColor: cs.primary,
       onTap: onTap,
       leading: CircleAvatar(
-        backgroundColor:
-            selected ? cs.primary : cs.primaryContainer,
+        backgroundColor: selected ? cs.primary : cs.primaryContainer,
         child: Text(
           group.name.isNotEmpty ? group.name[0].toUpperCase() : '?',
           style: TextStyle(
