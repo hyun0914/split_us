@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:split_us/core/services/test_data_service.dart';
+import 'package:split_us/data/repositories/auth_repository.dart';
 import 'package:split_us/presentation/blocs/auth/auth_bloc.dart';
 import 'package:split_us/presentation/blocs/auth/auth_state.dart';
 import 'package:split_us/presentation/blocs/group/group_state.dart';
@@ -86,17 +87,32 @@ class _AdminPageState extends State<AdminPage> {
                         return const Text('로그인 정보 없음');
                       }
                       final user = state.user;
+                      final isAnon = user.isAnonymous;
+                      final remaining = context
+                          .read<AuthRepository>()
+                          .anonymousSessionRemaining;
+
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _InfoRow(label: '이름', value: user.displayName ?? '-'),
-                          _InfoRow(label: '이메일', value: user.email ?? '-'),
+                          _InfoRow(
+                            label: '유형',
+                            value: isAnon ? '익명 (개발자)' : 'Google',
+                          ),
+                          if (!isAnon) ...[
+                            _InfoRow(label: '이름', value: user.displayName ?? '-'),
+                            _InfoRow(label: '이메일', value: user.email ?? '-'),
+                          ],
                           _InfoRow(
                             label: 'UID',
                             value: user.uid,
                             monospace: true,
                             copyable: true,
                           ),
+                          if (isAnon && remaining != null) ...[
+                            const SizedBox(height: 8),
+                            _AnonymousSessionTimer(remaining: remaining),
+                          ],
                         ],
                       );
                     },
@@ -169,14 +185,65 @@ class _AdminPageState extends State<AdminPage> {
                 _SectionCard(
                   title: '데이터 관리',
                   icon: Icons.storage_outlined,
-                  child: _DangerTile(
-                    title: '내 모든 데이터 삭제',
-                    subtitle: '그룹·멤버·지출 전부 삭제 (되돌릴 수 없음)',
-                    onTap: () => _confirmDelete(context),
+                  child: Column(
+                    children: [
+                      _DangerTile(
+                        title: '내 모든 데이터 삭제',
+                        subtitle: '현재 계정의 그룹·멤버·지출 전부 삭제',
+                        onTap: () => _confirmDelete(context),
+                      ),
+                      const Divider(height: 24),
+                      _DangerTile(
+                        title: '레거시 데이터 삭제',
+                        subtitle: 'ownerId 없는 구버전 데이터 정리\n(인증 도입 이전에 생성된 그룹)',
+                        onTap: () => _confirmDeleteLegacy(context),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
+    );
+  }
+
+  void _confirmDeleteLegacy(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('레거시 데이터 삭제'),
+        content: const Text(
+          'ownerId가 없는 구버전 그룹 데이터를 삭제합니다.\n'
+          '인증 도입 이전에 생성된 그룹이 대상입니다.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () async {
+              Navigator.of(context).pop();
+              setState(() {
+                _isLoading = true;
+                _lastMessage = null;
+              });
+              try {
+                final count = await _service.deleteLegacyData();
+                setState(() =>
+                    _lastMessage = '✅ 레거시 그룹 $count개 삭제 완료');
+              } catch (e) {
+                setState(() => _lastMessage = '❌ 오류: $e');
+              } finally {
+                setState(() => _isLoading = false);
+              }
+            },
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -361,6 +428,47 @@ class _ScenarioTile extends StatelessWidget {
       trailing: FilledButton.tonal(
         onPressed: onTap,
         child: const Text('생성'),
+      ),
+    );
+  }
+}
+
+class _AnonymousSessionTimer extends StatelessWidget {
+  final Duration remaining;
+  const _AnonymousSessionTimer({required this.remaining});
+
+  @override
+  Widget build(BuildContext context) {
+    final h = remaining.inHours;
+    final m = remaining.inMinutes % 60;
+    final isLow = remaining.inHours < 2;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isLow ? Colors.orange.shade50 : Colors.blue.shade50,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isLow ? Colors.orange.shade200 : Colors.blue.shade200,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.timer_outlined,
+            size: 14,
+            color: isLow ? Colors.orange.shade700 : Colors.blue.shade700,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '세션 만료까지 $h시간 $m분',
+            style: TextStyle(
+              fontSize: 12,
+              color: isLow ? Colors.orange.shade800 : Colors.blue.shade800,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -106,6 +106,32 @@ class TestDataService {
 
   // ─── 데이터 삭제 ─────────────────────────────────────────────────────────────
 
+  /// ownerId가 없는 레거시 데이터 삭제 (인증 도입 이전 생성 데이터)
+  Future<int> deleteLegacyData() async {
+    // ownerId 필드가 없거나 빈 문자열인 그룹 조회
+    final snap = await _db.collection('groups').get();
+    int count = 0;
+    for (final doc in snap.docs) {
+      final ownerId = doc.data()['ownerId'] as String?;
+      if (ownerId == null || ownerId.isEmpty) {
+        final members = await doc.reference.collection('members').get();
+        for (final m in members.docs) {
+          await m.reference.delete();
+        }
+        final expenses = await _db
+            .collection('expenses')
+            .where('groupId', isEqualTo: doc.id)
+            .get();
+        for (final e in expenses.docs) {
+          await e.reference.delete();
+        }
+        await doc.reference.delete();
+        count++;
+      }
+    }
+    return count;
+  }
+
   /// 현재 유저의 모든 그룹·멤버·지출 삭제. 삭제된 그룹 수 반환.
   Future<int> deleteAllMyData() async {
     final uid = _uid;

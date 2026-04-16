@@ -18,6 +18,8 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  // 만료된 익명 세션 자동 정리
+  await AuthRepository().expireAnonymousSessionIfNeeded();
   runApp(const SplitUsApp());
 }
 
