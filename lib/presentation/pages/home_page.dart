@@ -238,7 +238,9 @@ class _UserAvatarButton extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user?.displayName ?? '',
+                    user?.isAnonymous == true
+                        ? '[개발자 익명 계정]'
+                        : (user?.displayName ?? ''),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   if (user?.email != null)

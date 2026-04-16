@@ -5,13 +5,17 @@ class GroupRepository {
   final CollectionReference<Map<String, dynamic>> _collection =
       FirebaseFirestore.instance.collection('groups');
 
-  /// 로그인한 사용자 소유의 그룹만 스트리밍
+  /// 로그인한 사용자 소유의 그룹만 스트리밍 (최신순 정렬은 앱에서 처리)
+  /// where + orderBy 복합 인덱스 없이도 동작하도록 정렬을 클라이언트에서 수행
   Stream<List<GroupModel>> watchGroups(String userId) {
     return _collection
         .where('ownerId', isEqualTo: userId)
-        .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map(GroupModel.fromFirestore).toList());
+        .map((snap) {
+          final groups = snap.docs.map(GroupModel.fromFirestore).toList();
+          groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return groups;
+        });
   }
 
   Future<void> addGroup(
