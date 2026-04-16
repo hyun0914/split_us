@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:split_us/core/utils/responsive.dart';
 import 'package:split_us/presentation/pages/admin_page.dart';
@@ -32,7 +32,12 @@ final GoRouter appRouter = GoRouter(
   refreshListenable: _authNotifier,
   redirect: (context, state) {
     final isLoggedIn = FirebaseAuth.instance.currentUser != null;
-    final isLoginRoute = state.matchedLocation == '/login';
+    final location = state.matchedLocation;
+    final isLoginRoute = location == '/login';
+    final isAdminRoute = location == '/admin';
+
+    // /admin은 debug 빌드에서만 접근 가능 — release에서는 홈으로
+    if (isAdminRoute && !kDebugMode) return '/';
 
     if (!isLoggedIn && !isLoginRoute) return '/login';
     if (isLoggedIn && isLoginRoute) return '/';

@@ -13,6 +13,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   AuthBloc(this._repo) : super(AuthInitial()) {
     on<AuthGoogleSignInRequested>(_onGoogleSignIn);
+    on<AuthGuestSignInRequested>(_onGuestSignIn);
     on<AuthSignOutRequested>(_onSignOut);
     on<AuthUserChanged>(_onUserChanged);
 
@@ -55,6 +56,18 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         return '팝업이 차단되었습니다. 브라우저 팝업 차단을 해제해주세요.';
       default:
         return '로그인 실패 [${e.code}]\n${e.message ?? ''}';
+    }
+  }
+
+  Future<void> _onGuestSignIn(
+    AuthGuestSignInRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(AuthLoading());
+    try {
+      await _repo.signInAnonymously();
+    } catch (e) {
+      emit(AuthError('익명 로그인 실패: $e\nFirebase Console에서 Anonymous 로그인을 활성화해주세요.'));
     }
   }
 

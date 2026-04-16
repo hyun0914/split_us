@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:split_us/presentation/blocs/auth/auth_bloc.dart';
@@ -69,39 +70,102 @@ class LoginPage extends StatelessWidget {
                         BlocBuilder<AuthBloc, AuthState>(
                           builder: (context, state) {
                             final isLoading = state is AuthLoading;
-                            return SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton(
-                                onPressed: isLoading
-                                    ? null
-                                    : () => context.read<AuthBloc>().add(
-                                          const AuthGoogleSignInRequested(),
-                                        ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                  ),
-                                  side: BorderSide(color: cs.outline),
-                                ),
-                                child: isLoading
-                                    ? SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: cs.primary,
-                                        ),
-                                      )
-                                    : Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          _GoogleLogo(),
-                                          const SizedBox(width: 12),
-                                          const Text('Google로 시작하기'),
-                                        ],
+                            return Column(
+                              children: [
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton(
+                                    onPressed: isLoading
+                                        ? null
+                                        : () => context.read<AuthBloc>().add(
+                                              const AuthGoogleSignInRequested(),
+                                            ),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
                                       ),
-                              ),
+                                      side: BorderSide(color: cs.outline),
+                                    ),
+                                    child: isLoading
+                                        ? SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: cs.primary,
+                                            ),
+                                          )
+                                        : Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              _GoogleLogo(),
+                                              const SizedBox(width: 12),
+                                              const Text('Google로 시작하기'),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+
+                                // ── 개발자 전용 (debug 빌드에서만 표시) ──
+                                if (kDebugMode) ...[
+                                  const SizedBox(height: 16),
+                                  const Row(
+                                    children: [
+                                      Expanded(child: Divider()),
+                                      Padding(
+                                        padding: EdgeInsets.symmetric(horizontal: 8),
+                                        child: Text(
+                                          'DEV ONLY',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.orange,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(child: Divider()),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: isLoading
+                                          ? null
+                                          : () => context
+                                              .read<AuthBloc>()
+                                              .add(const AuthGuestSignInRequested()),
+                                      icon: const Icon(
+                                        Icons.developer_mode,
+                                        size: 18,
+                                        color: Colors.orange,
+                                      ),
+                                      label: const Text(
+                                        '개발자로 바로 진입',
+                                        style: TextStyle(color: Colors.orange),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                        ),
+                                        side: const BorderSide(
+                                          color: Colors.orange,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Firebase Anonymous Auth 사용\nrelease 빌드에서는 표시되지 않음',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             );
                           },
                         ),
