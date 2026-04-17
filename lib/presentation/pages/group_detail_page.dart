@@ -291,7 +291,19 @@ class MembersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<MemberBloc, MemberState>(
+    return BlocConsumer<MemberBloc, MemberState>(
+      // CRUD 실패(Loaded → Error)만 스낵바로 표시 (로드 에러는 UI에서 처리)
+      listenWhen: (prev, curr) => prev is MemberLoaded && curr is MemberError,
+      listener: (context, state) {
+        if (state is MemberError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('오류: ${state.message}'),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+          );
+        }
+      },
       builder: (context, state) {
         final count = state is MemberLoaded ? state.members.length : 0;
         return Column(
@@ -318,7 +330,23 @@ class MembersTab extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (state is MemberError) {
-      return Center(child: Text('오류: ${state.message}'));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 8),
+            const Text('데이터를 불러오지 못했습니다', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () =>
+                  context.read<MemberBloc>().add(LoadMembers(group.id)),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('다시 시도'),
+            ),
+          ],
+        ),
+      );
     }
     if (state is MemberLoaded) {
       if (state.members.isEmpty) {
@@ -393,7 +421,41 @@ class _MemberCard extends StatelessWidget {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('멤버 삭제'),
-        content: Text('"${member.name}"을 삭제할까요?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('"${member.name}"을 삭제할까요?'),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '이 멤버가 결제한 지출은 함께 삭제됩니다.\n분담에만 포함된 지출은 해당 멤버가 제외됩니다.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -425,42 +487,56 @@ class ExpensesTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<MemberBloc, MemberState>(
-      builder: (context, memberState) {
-        final members = memberState is MemberLoaded
-            ? memberState.members
-            : <MemberModel>[];
-        return BlocBuilder<ExpenseBloc, ExpenseState>(
-          builder: (context, expenseState) {
-            final count = expenseState is ExpenseLoaded
-                ? expenseState.expenses.length
-                : 0;
-            return Column(
-              children: [
-                _TabActionBar(
-                  title: '지출 $count건',
-                  onAdd: members.isEmpty
-                      ? null
-                      : () => showDialog(
-                            context: context,
-                            builder: (_) => BlocProvider.value(
-                              value: context.read<ExpenseBloc>(),
-                              child: AddExpenseDialog(
-                                groupId: group.id,
-                                members: members,
+    return BlocListener<ExpenseBloc, ExpenseState>(
+      // CRUD 실패(Loaded → Error)만 스낵바로 표시
+      listenWhen: (prev, curr) => prev is ExpenseLoaded && curr is ExpenseError,
+      listener: (context, state) {
+        if (state is ExpenseError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('오류: ${state.message}'),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+          );
+        }
+      },
+      child: BlocBuilder<MemberBloc, MemberState>(
+        builder: (context, memberState) {
+          final members = memberState is MemberLoaded
+              ? memberState.members
+              : <MemberModel>[];
+          return BlocBuilder<ExpenseBloc, ExpenseState>(
+            builder: (context, expenseState) {
+              final count = expenseState is ExpenseLoaded
+                  ? expenseState.expenses.length
+                  : 0;
+              return Column(
+                children: [
+                  _TabActionBar(
+                    title: '지출 $count건',
+                    onAdd: members.isEmpty
+                        ? null
+                        : () => showDialog(
+                              context: context,
+                              builder: (_) => BlocProvider.value(
+                                value: context.read<ExpenseBloc>(),
+                                child: AddExpenseDialog(
+                                  groupId: group.id,
+                                  members: members,
+                                ),
                               ),
                             ),
-                          ),
-                  addTooltip:
-                      members.isEmpty ? '멤버를 먼저 추가해주세요' : '지출 추가',
-                ),
-                Expanded(
-                    child: _buildBody(context, expenseState, members)),
-              ],
-            );
-          },
-        );
-      },
+                    addTooltip:
+                        members.isEmpty ? '멤버를 먼저 추가해주세요' : '지출 추가',
+                  ),
+                  Expanded(
+                      child: _buildBody(context, expenseState, members)),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -473,7 +549,23 @@ class ExpensesTab extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (state is ExpenseError) {
-      return Center(child: Text('오류: ${state.message}'));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 8),
+            const Text('데이터를 불러오지 못했습니다', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () =>
+                  context.read<ExpenseBloc>().add(LoadExpenses(group.id)),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('다시 시도'),
+            ),
+          ],
+        ),
+      );
     }
     if (state is ExpenseLoaded) {
       if (state.expenses.isEmpty) {
@@ -576,7 +668,7 @@ class _ExpenseCard extends StatelessWidget {
                 } else if (v == 'delete') {
                   context
                       .read<ExpenseBloc>()
-                      .add(DeleteExpense(expense.id));
+                      .add(DeleteExpense(groupId: expense.groupId, expenseId: expense.id));
                 }
               },
               itemBuilder: (_) => const [

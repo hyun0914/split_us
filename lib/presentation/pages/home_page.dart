@@ -8,6 +8,7 @@ import 'package:split_us/presentation/blocs/auth/auth_bloc.dart';
 import 'package:split_us/presentation/blocs/auth/auth_event.dart';
 import 'package:split_us/presentation/blocs/auth/auth_state.dart';
 import 'package:split_us/presentation/blocs/group/group_bloc.dart';
+import 'package:split_us/presentation/blocs/group/group_event.dart';
 import 'package:split_us/presentation/blocs/group/group_state.dart';
 import 'package:split_us/presentation/pages/group_detail_page.dart';
 import 'package:split_us/presentation/widgets/add_group_dialog.dart';
@@ -316,6 +317,19 @@ class _GroupListView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text('오류가 발생했습니다\n${state.message}',
                     textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    final authState = context.read<AuthBloc>().state;
+                    if (authState is AuthAuthenticated) {
+                      context
+                          .read<GroupBloc>()
+                          .add(LoadGroups(authState.user.uid));
+                    }
+                  },
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('다시 시도'),
+                ),
               ],
             ),
           );

@@ -11,9 +11,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository _repo;
   StreamSubscription<User?>? _sub;
 
-  AuthBloc(this._repo) : super(AuthInitial()) {
+  AuthBloc(this._repo)
+      : super(
+          // main()에서 authStateChanges().first를 await했으므로 currentUser가 확정된 상태
+          FirebaseAuth.instance.currentUser != null
+              ? AuthAuthenticated(FirebaseAuth.instance.currentUser!)
+              : AuthUnauthenticated(),
+        ) {
     on<AuthGoogleSignInRequested>(_onGoogleSignIn);
-    on<AuthGuestSignInRequested>(_onGuestSignIn);
     on<AuthSignOutRequested>(_onSignOut);
     on<AuthUserChanged>(_onUserChanged);
 
@@ -59,19 +64,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
   }
 
-  Future<void> _onGuestSignIn(
-    AuthGuestSignInRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    emit(AuthLoading());
-    try {
-      await _repo.signInAnonymously();
-    } catch (e) {
-      emit(AuthError('익명 로그인 실패: $e\nFirebase Console에서 Anonymous 로그인을 활성화해주세요.'));
-    }
-  }
-
-  Future<void> _onSignOut(
+Future<void> _onSignOut(
     AuthSignOutRequested event,
     Emitter<AuthState> emit,
   ) async {

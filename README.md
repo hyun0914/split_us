@@ -2,36 +2,160 @@
 
 Flutter Web 기반 더치페이 정산 앱입니다.
 
-## 기능
+**배포 URL**: https://split-us-6eb5a.web.app
 
-- 그룹 생성 및 관리
-- 그룹 내 멤버 추가/삭제
-- 지출 내역 기록 (결제자, 분할 대상 지정)
-- 자동 정산 계산 (최소 송금 횟수 알고리즘)
-- 반응형 UI (Web / Mobile)
+---
+
+## 주요 기능
+
+### 그룹 관리
+- 그룹 생성 / 수정 / 삭제
+- 멤버 추가 / 수정 / 삭제
+- 멤버 삭제 시 관련 지출 자동 처리 (결제 지출 삭제, 분담 지출에서 제외)
+
+### 지출 관리
+- 지출 기록 (결제자, 금액, 분담 대상 지정)
+- 지출 수정 / 삭제
+
+### 정산 계산
+- 최소 송금 횟수 알고리즘 (Greedy)
+- 멤버별 받을/줄 금액 표시
+- 정산 결과 클립보드 복사
+
+### URL 딥링크
+- `/group/:groupId` 로 특정 그룹 직접 진입
+- 브라우저 뒤로가기/앞으로가기 지원
+
+### 반응형 UI
+- Web: 사이드바 + 상세 패널 레이아웃
+- Mobile: 리스트 + 네비게이션 레이아웃
+- 기준: 600px 브레이크포인트
+
+---
 
 ## 기술 스택
 
-- Flutter Web (Dart SDK ^3.10.8)
-- Firebase Firestore (`cloud_firestore` ^6.1.3)
-- `flutter_bloc` ^9.1.1
-- Material 3
+| 영역 | 기술 |
+|------|------|
+| 프레임워크 | Flutter Web (Dart SDK ^3.10.8) |
+| 데이터베이스 | Firebase Firestore |
+| 인증 | Firebase Auth (Google 로그인) |
+| 상태관리 | flutter_bloc ^9.1.1 |
+| 라우팅 | go_router ^17.2.1 |
+| UI | Material 3 |
+| 오프라인 | Firestore 오프라인 캐시 + connectivity_plus |
+
+---
+
+## 보안
+
+- Firebase Auth 기반 사용자 인증 (Google 로그인)
+- Firestore 보안 규칙으로 데이터 격리
+  - 그룹: `ownerId == request.auth.uid` 만 접근
+  - 멤버/지출: 부모 그룹의 ownerId 검증 (하위 컬렉션)
+
+### Firestore 컬렉션 구조
+
+```
+groups/{groupId}
+  - name, description, ownerId, createdAt
+
+groups/{groupId}/members/{memberId}
+  - name, joinedAt
+
+groups/{groupId}/expenses/{expenseId}
+  - title, amount, paidBy, splitWith, createdAt
+```
+
+---
+
+## 아키텍처
+
+```
+lib/
+├── core/
+│   ├── auth/          # AuthStateNotifier (GoRouter refreshListenable)
+│   ├── router/        # GoRouter 설정
+│   ├── services/      # TestDataService (개발용 시나리오 생성)
+│   ├── theme/         # Material 3 테마
+│   ├── utils/         # SettlementCalculator, Responsive
+│   └── widgets/       # OfflineBanner
+├── data/
+│   ├── models/        # GroupModel, MemberModel, ExpenseModel, SettlementModel
+│   └── repositories/  # GroupRepository, MemberRepository, ExpenseRepository, AuthRepository
+└── presentation/
+    ├── blocs/         # GroupBloc, MemberBloc, ExpenseBloc, AuthBloc
+    ├── pages/         # HomePage, GroupDetailPage, LoginPage, AdminPage
+    └── widgets/       # AddGroupDialog, AddMemberDialog, AddExpenseDialog
+```
+
+**BLoC 패턴**:
+- 내부 이벤트(`GroupsDataReceived` 등)로 Firestore 스트림을 BLoC에 전달
+- StreamSubscription은 `close()`에서 취소
+
+---
 
 ## 로컬 실행
 
+### 요구사항
+- Flutter SDK ^3.10.8
+- Firebase 프로젝트 (Firestore, Authentication 활성화)
+
+### 설정
+
 1. 저장소 클론
-2. FlutterFire CLI 설치
+
+2. Firebase 설정
    ```bash
    dart pub global activate flutterfire_cli
-   ```
-3. Firebase 프로젝트 생성 후 설정 파일 생성
-   ```bash
    flutterfire configure
    ```
+
+3. Firebase Authentication에서 **Google** 및 **Anonymous** 로그인 활성화
+
 4. 의존성 설치 및 실행
    ```bash
    flutter pub get
    flutter run -d chrome
    ```
 
-> `lib/firebase_options.dart`는 보안상 gitignore 처리되어 있습니다. 직접 Firebase 프로젝트를 연결해야 합니다.
+> `lib/firebase_options.dart`는 보안상 gitignore 처리되어 있습니다.  
+> debug 빌드에서는 익명 로그인으로 자동 진입합니다.
+
+### Google 로그인 테스트
+```bash
+flutter run -d chrome --profile
+# 또는
+flutter build web && firebase serve
+```
+
+---
+
+## 배포
+
+```bash
+flutter build web --release
+firebase deploy --project <project-id>
+```
+
+Firebase Console → Authentication → Settings → Authorized domains 에 배포 도메인 등록 필요.
+
+---
+
+## 개발자 도구 (debug 빌드 전용)
+
+`/admin` 경로 또는 사이드바 하단 링크로 접근:
+
+- 테스트 시나리오 자동 생성 (제주도 여행 / 팀 회식 / 간단 테스트)
+- 내 모든 데이터 삭제
+- 현재 로그인 유저 정보 확인
+
+---
+
+## 테스트
+
+```bash
+flutter test
+```
+
+- `test/settlement_calculator_test.dart`: 정산 계산 로직 단위 테스트 (8개)

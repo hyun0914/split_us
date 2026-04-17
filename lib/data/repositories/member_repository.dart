@@ -26,7 +26,34 @@ class MemberRepository {
     await _members(groupId).doc(member.id).update({'name': member.name});
   }
 
+  /// 멤버 삭제 + 연관 지출 정리
+  /// - paidBy == memberId 인 지출 → 삭제
+  /// - splitWith에 포함된 지출 → 해당 멤버만 제거
   Future<void> deleteMember(String groupId, String memberId) async {
+    final expensesRef = FirebaseFirestore.instance
+        .collection('groups')
+        .doc(groupId)
+        .collection('expenses');
+
+    // 1. 이 멤버가 결제한 지출 삭제
+    final paidBySnap = await expensesRef
+        .where('paidBy', isEqualTo: memberId)
+        .get();
+    for (final doc in paidBySnap.docs) {
+      await doc.reference.delete();
+    }
+
+    // 2. splitWith에 포함된 지출에서 해당 멤버 제거
+    final splitWithSnap = await expensesRef
+        .where('splitWith', arrayContains: memberId)
+        .get();
+    for (final doc in splitWithSnap.docs) {
+      final updated = List<String>.from(doc.data()['splitWith'] as List)
+        ..remove(memberId);
+      await doc.reference.update({'splitWith': updated});
+    }
+
+    // 3. 멤버 삭제
     await _members(groupId).doc(memberId).delete();
   }
 }

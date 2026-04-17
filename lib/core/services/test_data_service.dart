@@ -39,7 +39,11 @@ class TestDataService {
     required String paidBy,
     required List<String> splitWith,
   }) async {
-    await _db.collection('expenses').add({
+    await _db
+        .collection('groups')
+        .doc(groupId)
+        .collection('expenses')
+        .add({
       'groupId': groupId,
       'title': title,
       'amount': amount,
@@ -118,10 +122,7 @@ class TestDataService {
         for (final m in members.docs) {
           await m.reference.delete();
         }
-        final expenses = await _db
-            .collection('expenses')
-            .where('groupId', isEqualTo: doc.id)
-            .get();
+        final expenses = await doc.reference.collection('expenses').get();
         for (final e in expenses.docs) {
           await e.reference.delete();
         }
@@ -150,11 +151,8 @@ class TestDataService {
         await m.reference.delete();
       }
 
-      // 이 그룹에 속한 지출 삭제
-      final expenses = await _db
-          .collection('expenses')
-          .where('groupId', isEqualTo: group.id)
-          .get();
+      // 이 그룹에 속한 지출 삭제 (하위 컬렉션)
+      final expenses = await group.reference.collection('expenses').get();
       for (final e in expenses.docs) {
         await e.reference.delete();
       }

@@ -4,8 +4,6 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ─── 그룹 ───────────────────────────────────────────────────────────────
-    // 생성: 본인 ownerId로만 생성 가능
-    // 읽기/수정/삭제: ownerId == 로그인한 유저만
     match /groups/{groupId} {
       allow create: if request.auth != null
                     && request.auth.uid == request.resource.data.ownerId;
@@ -13,22 +11,20 @@ service cloud.firestore {
       allow read, update, delete: if request.auth != null
                                   && request.auth.uid == resource.data.ownerId;
 
-      // ─── 멤버 (groups/{groupId}/members) ──────────────────────────────
-      // groupId가 path variable이므로 get()으로 부모 그룹 소유자 확인 가능
+      // ─── 멤버 ──────────────────────────────────────────────────────────────
       match /members/{memberId} {
         allow read, write: if request.auth != null
                            && request.auth.uid ==
                               get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId;
       }
-    }
 
-    // ─── 지출 (top-level 컬렉션) ───────────────────────────────────────────
-    // 주의: 쿼리가 groupId 필드 기반이므로 get()으로 소유자를 쿼리 레벨에서 검증 불가.
-    // 인증된 사용자로 제한하고, 앱 레벨에서 ownerId 필터링(watchGroups)으로 격리.
-    // TODO: 장기적으로 expenses를 groups/{groupId}/expenses 하위 컬렉션으로 이동하면
-    //       멤버와 동일한 패턴으로 완전한 소유자 검증 가능.
-    match /expenses/{expenseId} {
-      allow read, write: if request.auth != null;
+      // ─── 지출 ──────────────────────────────────────────────────────────────
+      // groups/{groupId}/expenses 하위 컬렉션으로 이동하여 소유자 검증 가능
+      match /expenses/{expenseId} {
+        allow read, write: if request.auth != null
+                           && request.auth.uid ==
+                              get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId;
+      }
     }
   }
 }

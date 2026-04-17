@@ -48,7 +48,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   Future<void> _onDelete(
       DeleteExpense event, Emitter<ExpenseState> emit) async {
     try {
-      await _repo.deleteExpense(event.expenseId);
+      await _repo.deleteExpense(event.groupId, event.expenseId);
     } catch (e) {
       emit(ExpenseError(e.toString()));
     }

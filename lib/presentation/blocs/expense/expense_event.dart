@@ -29,10 +29,11 @@ class UpdateExpense extends ExpenseEvent {
 }
 
 class DeleteExpense extends ExpenseEvent {
+  final String groupId;
   final String expenseId;
-  const DeleteExpense(this.expenseId);
+  const DeleteExpense({required this.groupId, required this.expenseId});
   @override
-  List<Object?> get props => [expenseId];
+  List<Object?> get props => [groupId, expenseId];
 }
 
 class ExpensesDataReceived extends ExpenseEvent {

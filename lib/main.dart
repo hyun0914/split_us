@@ -1,8 +1,12 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:split_us/core/router/app_router.dart';
 import 'package:split_us/core/theme/app_theme.dart';
+import 'package:split_us/core/widgets/offline_banner.dart';
 import 'package:split_us/data/repositories/auth_repository.dart';
 import 'package:split_us/data/repositories/expense_repository.dart';
 import 'package:split_us/data/repositories/group_repository.dart';
@@ -18,8 +22,22 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  // 만료된 익명 세션 자동 정리
-  await AuthRepository().expireAnonymousSessionIfNeeded();
+
+  // Firestore 오프라인 캐시 활성화
+  // 오프라인에서 캐시된 데이터 읽기 가능, 쓰기는 온라인 복귀 시 자동 반영
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: true,
+    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+  );
+
+  // Firebase Web: IndexedDB에서 auth 상태 복원 완료까지 대기
+  await FirebaseAuth.instance.authStateChanges().first;
+
+  // debug 빌드: 로그인 없이 자동 익명 로그인
+  if (kDebugMode && FirebaseAuth.instance.currentUser == null) {
+    await FirebaseAuth.instance.signInAnonymously();
+  }
+
   runApp(const SplitUsApp());
 }
 
@@ -59,6 +77,8 @@ class SplitUsApp extends StatelessWidget {
             title: 'SplitUs',
             theme: AppTheme.light(),
             debugShowCheckedModeBanner: false,
+            builder: (context, child) =>
+                OfflineBanner(child: child ?? const SizedBox()),
           ),
         ),
       ),

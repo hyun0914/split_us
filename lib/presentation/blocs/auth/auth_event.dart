@@ -11,11 +11,6 @@ class AuthGoogleSignInRequested extends AuthEvent {
   const AuthGoogleSignInRequested();
 }
 
-/// 개발자 전용: 익명 로그인으로 바로 진입 (debug 빌드에서만 사용)
-class AuthGuestSignInRequested extends AuthEvent {
-  const AuthGuestSignInRequested();
-}
-
 class AuthSignOutRequested extends AuthEvent {
   const AuthSignOutRequested();
 }
