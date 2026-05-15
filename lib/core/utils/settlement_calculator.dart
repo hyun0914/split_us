@@ -21,7 +21,13 @@ class SettlementCalculator {
       if (balances.containsKey(expense.paidBy)) {
         balances[expense.paidBy] = balances[expense.paidBy]! + expense.amount;
       }
-      if (expense.splitWith.isNotEmpty) {
+      if (expense.splitAmounts != null && expense.splitAmounts!.isNotEmpty) {
+        for (final entry in expense.splitAmounts!.entries) {
+          if (balances.containsKey(entry.key)) {
+            balances[entry.key] = balances[entry.key]! - entry.value;
+          }
+        }
+      } else if (expense.splitWith.isNotEmpty) {
         final share = expense.amount / expense.splitWith.length;
         for (final memberId in expense.splitWith) {
           if (balances.containsKey(memberId)) {

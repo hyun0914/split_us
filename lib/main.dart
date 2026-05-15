@@ -11,6 +11,7 @@ import 'package:split_us/data/repositories/auth_repository.dart';
 import 'package:split_us/data/repositories/expense_repository.dart';
 import 'package:split_us/data/repositories/group_repository.dart';
 import 'package:split_us/data/repositories/member_repository.dart';
+import 'package:split_us/data/repositories/settlement_repository.dart';
 import 'package:split_us/firebase_options.dart';
 import 'package:split_us/presentation/blocs/auth/auth_bloc.dart';
 import 'package:split_us/presentation/blocs/auth/auth_state.dart';
@@ -52,6 +53,7 @@ class SplitUsApp extends StatelessWidget {
         RepositoryProvider(create: (_) => GroupRepository()),
         RepositoryProvider(create: (_) => MemberRepository()),
         RepositoryProvider(create: (_) => ExpenseRepository()),
+        RepositoryProvider(create: (_) => SettlementRepository()),
       ],
       child: MultiBlocProvider(
         providers: [

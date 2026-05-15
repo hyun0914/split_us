@@ -7,6 +7,7 @@ class ExpenseModel {
   final double amount;
   final String paidBy; // member id
   final List<String> splitWith; // member ids
+  final Map<String, double>? splitAmounts; // null = equal split
   final DateTime createdAt;
 
   const ExpenseModel({
@@ -17,6 +18,7 @@ class ExpenseModel {
     required this.paidBy,
     required this.splitWith,
     required this.createdAt,
+    this.splitAmounts,
   });
 
   factory ExpenseModel.fromFirestore(DocumentSnapshot doc) {
@@ -28,6 +30,13 @@ class ExpenseModel {
       amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
       paidBy: data['paidBy'] as String? ?? '',
       splitWith: List<String>.from(data['splitWith'] as List? ?? []),
+      splitAmounts: data['splitAmounts'] != null
+          ? Map<String, double>.from(
+              (data['splitAmounts'] as Map).map(
+                (k, v) => MapEntry(k as String, (v as num).toDouble()),
+              ),
+            )
+          : null,
       createdAt:
           (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
@@ -39,6 +48,7 @@ class ExpenseModel {
         'amount': amount,
         'paidBy': paidBy,
         'splitWith': splitWith,
+        if (splitAmounts != null) 'splitAmounts': splitAmounts,
         'createdAt': Timestamp.fromDate(createdAt),
       };
 
@@ -47,6 +57,8 @@ class ExpenseModel {
     double? amount,
     String? paidBy,
     List<String>? splitWith,
+    Map<String, double>? splitAmounts,
+    bool clearSplitAmounts = false,
   }) {
     return ExpenseModel(
       id: id,
@@ -55,6 +67,8 @@ class ExpenseModel {
       amount: amount ?? this.amount,
       paidBy: paidBy ?? this.paidBy,
       splitWith: splitWith ?? this.splitWith,
+      splitAmounts:
+          clearSplitAmounts ? null : (splitAmounts ?? this.splitAmounts),
       createdAt: createdAt,
     );
   }

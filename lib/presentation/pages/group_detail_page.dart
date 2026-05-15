@@ -19,6 +19,11 @@ import 'package:split_us/presentation/blocs/group/group_state.dart';
 import 'package:split_us/presentation/blocs/member/member_bloc.dart';
 import 'package:split_us/presentation/blocs/member/member_event.dart';
 import 'package:split_us/presentation/blocs/member/member_state.dart';
+import 'package:split_us/data/models/settlement_record_model.dart';
+import 'package:split_us/data/repositories/settlement_repository.dart';
+import 'package:split_us/presentation/blocs/settlement/settlement_bloc.dart';
+import 'package:split_us/presentation/blocs/settlement/settlement_event.dart';
+import 'package:split_us/presentation/blocs/settlement/settlement_state.dart';
 import 'package:split_us/presentation/widgets/add_expense_dialog.dart';
 import 'package:split_us/presentation/widgets/add_group_dialog.dart';
 import 'package:split_us/presentation/widgets/add_member_dialog.dart';
@@ -68,6 +73,10 @@ class GroupDetailPage extends StatelessWidget {
           create: (ctx) => ExpenseBloc(ctx.read<ExpenseRepository>())
             ..add(LoadExpenses(group.id)),
         ),
+        BlocProvider(
+          create: (ctx) => SettlementBloc(ctx.read<SettlementRepository>())
+            ..add(LoadSettlementRecords(group.id)),
+        ),
       ],
       child: _GroupDetailScaffold(group: group),
     );
@@ -115,7 +124,7 @@ class _GroupDetailScaffold extends StatelessWidget {
           children: [
             MembersTab(group: group),
             ExpensesTab(group: group),
-            SettlementTab(groupName: group.name),
+            SettlementTab(groupName: group.name, groupId: group.id),
           ],
         ),
       ),
@@ -167,6 +176,10 @@ class GroupDetailContent extends StatelessWidget {
         BlocProvider(
           create: (c) => ExpenseBloc(c.read<ExpenseRepository>())
             ..add(LoadExpenses(group.id)),
+        ),
+        BlocProvider(
+          create: (c) => SettlementBloc(c.read<SettlementRepository>())
+            ..add(LoadSettlementRecords(group.id)),
         ),
       ],
       child: _GroupDetailPanelBody(group: group),
@@ -247,7 +260,7 @@ class _GroupDetailPanelBody extends StatelessWidget {
               children: [
                 MembersTab(group: group),
                 ExpensesTab(group: group),
-                SettlementTab(groupName: group.name),
+                SettlementTab(groupName: group.name, groupId: group.id),
               ],
             ),
           ),
@@ -608,11 +621,24 @@ class _ExpenseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final paidByName = memberMap[expense.paidBy] ?? expense.paidBy;
-    final splitNames =
-        expense.splitWith.map((id) => memberMap[id] ?? id).join(', ');
-    final perPerson = expense.splitWith.isNotEmpty
-        ? expense.amount / expense.splitWith.length
-        : expense.amount;
+    final isCustomSplit =
+        expense.splitAmounts != null && expense.splitAmounts!.isNotEmpty;
+
+    final String splitDetail;
+    if (isCustomSplit) {
+      splitDetail = '직접 분할 · ${expense.splitAmounts!.length}명';
+    } else {
+      final perPerson = expense.splitWith.isNotEmpty
+          ? expense.amount / expense.splitWith.length
+          : expense.amount;
+      splitDetail = '1인당 ${_fmt(perPerson)}';
+    }
+
+    final splitNames = isCustomSplit
+        ? expense.splitAmounts!.keys
+            .map((id) => memberMap[id] ?? id)
+            .join(', ')
+        : expense.splitWith.map((id) => memberMap[id] ?? id).join(', ');
 
     return Card(
       child: Padding(
@@ -627,7 +653,7 @@ class _ExpenseCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 4),
                   Text(
-                    '$paidByName 결제 · 1인당 ${_fmt(perPerson)}',
+                    '$paidByName 결제 · $splitDetail',
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
@@ -666,9 +692,7 @@ class _ExpenseCard extends StatelessWidget {
                     ),
                   );
                 } else if (v == 'delete') {
-                  context
-                      .read<ExpenseBloc>()
-                      .add(DeleteExpense(groupId: expense.groupId, expenseId: expense.id));
+                  _confirmDelete(context);
                 }
               },
               itemBuilder: (_) => const [
@@ -681,13 +705,44 @@ class _ExpenseCard extends StatelessWidget {
       ),
     );
   }
+
+  void _confirmDelete(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('지출 삭제'),
+        content: Text('"${expense.title}" 지출을 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () {
+              context.read<ExpenseBloc>().add(
+                    DeleteExpense(
+                        groupId: expense.groupId, expenseId: expense.id),
+                  );
+              Navigator.of(context).pop();
+            },
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // ─── Settlement Tab ───────────────────────────────────────────────────────────
 
 class SettlementTab extends StatelessWidget {
   final String groupName;
-  const SettlementTab({super.key, required this.groupName});
+  final String groupId;
+  const SettlementTab(
+      {super.key, required this.groupName, required this.groupId});
 
   @override
   Widget build(BuildContext context) {
@@ -695,26 +750,35 @@ class SettlementTab extends StatelessWidget {
       builder: (context, memberState) {
         return BlocBuilder<ExpenseBloc, ExpenseState>(
           builder: (context, expenseState) {
-            // 에러 상태 처리
-            if (memberState is MemberError) {
-              return Center(child: Text('멤버 로딩 오류: ${memberState.message}'));
-            }
-            if (expenseState is ExpenseError) {
-              return Center(child: Text('지출 로딩 오류: ${expenseState.message}'));
-            }
-            // 로딩 중
-            if (memberState is! MemberLoaded ||
-                expenseState is! ExpenseLoaded) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final summary = SettlementCalculator.calculate(
-              memberState.members,
-              expenseState.expenses,
-            );
-            return _SettlementView(
-              members: memberState.members,
-              summary: summary,
-              groupName: groupName,
+            return BlocBuilder<SettlementBloc, SettlementState>(
+              builder: (context, settlementState) {
+                if (memberState is MemberError) {
+                  return Center(
+                      child: Text('멤버 로딩 오류: ${memberState.message}'));
+                }
+                if (expenseState is ExpenseError) {
+                  return Center(
+                      child: Text('지출 로딩 오류: ${expenseState.message}'));
+                }
+                if (memberState is! MemberLoaded ||
+                    expenseState is! ExpenseLoaded) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final summary = SettlementCalculator.calculate(
+                  memberState.members,
+                  expenseState.expenses,
+                );
+                final records = settlementState is SettlementLoaded
+                    ? settlementState.records
+                    : <SettlementRecordModel>[];
+                return _SettlementView(
+                  members: memberState.members,
+                  summary: summary,
+                  groupName: groupName,
+                  groupId: groupId,
+                  records: records,
+                );
+              },
             );
           },
         );
@@ -727,12 +791,27 @@ class _SettlementView extends StatelessWidget {
   final List<MemberModel> members;
   final SettlementSummary summary;
   final String groupName;
+  final String groupId;
+  final List<SettlementRecordModel> records;
 
   const _SettlementView({
     required this.members,
     required this.summary,
     required this.groupName,
+    required this.groupId,
+    required this.records,
   });
+
+  SettlementRecordModel? _findRecord(SettlementTransaction tx) {
+    for (final r in records) {
+      if (r.fromId == tx.fromId &&
+          r.toId == tx.toId &&
+          (r.amount - tx.amount).abs() <= 1.0) {
+        return r;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -841,40 +920,85 @@ class _SettlementView extends StatelessWidget {
           Text('정산 방법',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          ...summary.transactions.map((t) => Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: cs.errorContainer,
-                    child:
-                        Icon(Icons.arrow_forward, size: 16, color: cs.error),
-                  ),
-                  title: RichText(
-                    text: TextSpan(
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      children: [
-                        TextSpan(
-                          text: t.fromName,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const TextSpan(text: '  →  '),
-                        TextSpan(
-                          text: t.toName,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ),
-                  trailing: Text(
-                    _fmt(t.amount),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: cs.primary,
-                      fontSize: 16,
-                    ),
+          ...summary.transactions.map((t) {
+            final record = _findRecord(t);
+            final isDone = record != null;
+            return Card(
+              color: isDone ? Colors.green.shade50 : null,
+              child: ListTile(
+                leading: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: isDone
+                      ? Colors.green.shade100
+                      : cs.errorContainer,
+                  child: Icon(
+                    isDone ? Icons.check : Icons.arrow_forward,
+                    size: 16,
+                    color: isDone ? Colors.green.shade700 : cs.error,
                   ),
                 ),
-              )),
+                title: RichText(
+                  text: TextSpan(
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: isDone ? Colors.green.shade700 : null,
+                        ),
+                    children: [
+                      TextSpan(
+                        text: t.fromName,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const TextSpan(text: '  →  '),
+                      TextSpan(
+                        text: t.toName,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _fmt(t.amount),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isDone ? Colors.green.shade700 : cs.primary,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (isDone)
+                      IconButton(
+                        icon: const Icon(Icons.undo, size: 18),
+                        tooltip: '완료 취소',
+                        onPressed: () =>
+                            context.read<SettlementBloc>().add(
+                                  UndoTransaction(
+                                    groupId: groupId,
+                                    recordId: record.id,
+                                  ),
+                                ),
+                      )
+                    else
+                      IconButton(
+                        icon: Icon(Icons.check_circle_outline,
+                            size: 20, color: Colors.green.shade600),
+                        tooltip: '완료',
+                        onPressed: () =>
+                            context.read<SettlementBloc>().add(
+                                  CompleteTransaction(
+                                    groupId: groupId,
+                                    fromId: t.fromId,
+                                    toId: t.toId,
+                                    amount: t.amount,
+                                  ),
+                                ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }),
         ],
         if (summary.transactions.isEmpty && summary.totalExpenses > 0)
           Card(
