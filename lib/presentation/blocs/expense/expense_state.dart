@@ -20,7 +20,10 @@ class ExpenseLoaded extends ExpenseState {
 
 class ExpenseError extends ExpenseState {
   final String message;
-  const ExpenseError(this.message);
+  /// 실패 직전까지 로드돼 있던 목록. CRUD/스트림 오류로 화면 전체를
+  /// 에러로 덮지 않고 기존 목록을 유지하기 위해 사용.
+  final List<ExpenseModel>? previousExpenses;
+  const ExpenseError(this.message, {this.previousExpenses});
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, previousExpenses];
 }

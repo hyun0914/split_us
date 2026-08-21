@@ -27,6 +27,7 @@ import 'package:split_us/presentation/blocs/settlement/settlement_state.dart';
 import 'package:split_us/presentation/widgets/add_expense_dialog.dart';
 import 'package:split_us/presentation/widgets/add_group_dialog.dart';
 import 'package:split_us/presentation/widgets/add_member_dialog.dart';
+import 'package:split_us/presentation/widgets/confirm_delete_dialog.dart';
 
 final _currencyFmt = NumberFormat('#,###', 'ko_KR');
 String _fmt(double v) => '${_currencyFmt.format(v.round())}원';
@@ -63,6 +64,21 @@ class GroupDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _GroupBlocProviders(
+      group: group,
+      child: _GroupDetailScaffold(group: group),
+    );
+  }
+}
+
+/// 그룹 상세 화면(모바일 Scaffold/웹 패널) 공용 BLoC 프로바이더
+class _GroupBlocProviders extends StatelessWidget {
+  final GroupModel group;
+  final Widget child;
+  const _GroupBlocProviders({required this.group, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
@@ -78,7 +94,7 @@ class GroupDetailPage extends StatelessWidget {
             ..add(LoadSettlementRecords(group.id)),
         ),
       ],
-      child: _GroupDetailScaffold(group: group),
+      child: child,
     );
   }
 }
@@ -132,29 +148,14 @@ class _GroupDetailScaffold extends StatelessWidget {
   }
 
   void _confirmDelete(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('그룹 삭제'),
-        content: Text('"${group.name}" 그룹을 삭제할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () {
-              context.read<GroupBloc>().add(DeleteGroup(group.id));
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
-            },
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    showConfirmDeleteDialog(
+      context,
+      title: '그룹 삭제',
+      content: '"${group.name}" 그룹을 삭제할까요?',
+      onConfirm: () {
+        context.read<GroupBloc>().add(DeleteGroup(group.id));
+        Navigator.of(context).pop(); // close the pushed detail page
+      },
     );
   }
 }
@@ -167,21 +168,8 @@ class GroupDetailContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(
-          create: (c) => MemberBloc(c.read<MemberRepository>())
-            ..add(LoadMembers(group.id)),
-        ),
-        BlocProvider(
-          create: (c) => ExpenseBloc(c.read<ExpenseRepository>())
-            ..add(LoadExpenses(group.id)),
-        ),
-        BlocProvider(
-          create: (c) => SettlementBloc(c.read<SettlementRepository>())
-            ..add(LoadSettlementRecords(group.id)),
-        ),
-      ],
+    return _GroupBlocProviders(
+      group: group,
       child: _GroupDetailPanelBody(group: group),
     );
   }
@@ -270,28 +258,11 @@ class _GroupDetailPanelBody extends StatelessWidget {
   }
 
   void _confirmDeletePanel(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('그룹 삭제'),
-        content: Text('"${group.name}" 그룹을 삭제할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () {
-              context.read<GroupBloc>().add(DeleteGroup(group.id));
-              Navigator.of(context).pop();
-            },
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    showConfirmDeleteDialog(
+      context,
+      title: '그룹 삭제',
+      content: '"${group.name}" 그룹을 삭제할까요?',
+      onConfirm: () => context.read<GroupBloc>().add(DeleteGroup(group.id)),
     );
   }
 }
@@ -342,7 +313,13 @@ class MembersTab extends StatelessWidget {
     if (state is MemberLoading || state is MemberInitial) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (state is MemberError) {
+    // CRUD/스트림 오류가 나도 직전까지 로드된 목록이 있으면 그대로 유지하고
+    // 스낵바(리스너)로만 알린다. 최초 로드 실패(previousMembers == null)일 때만
+    // 전체 화면 오류를 보여준다.
+    final members = state is MemberLoaded
+        ? state.members
+        : (state is MemberError ? state.previousMembers : null);
+    if (members == null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -361,22 +338,18 @@ class MembersTab extends StatelessWidget {
         ),
       );
     }
-    if (state is MemberLoaded) {
-      if (state.members.isEmpty) {
-        return const _EmptyHint(
-          icon: Icons.people_outline,
-          message: '멤버가 없습니다.\n추가 버튼으로 멤버를 추가하세요.',
-        );
-      }
-      return ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: state.members.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (ctx, i) =>
-            _MemberCard(group: group, member: state.members[i]),
+    if (members.isEmpty) {
+      return const _EmptyHint(
+        icon: Icons.people_outline,
+        message: '멤버가 없습니다.\n추가 버튼으로 멤버를 추가하세요.',
       );
     }
-    return const SizedBox();
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: members.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (ctx, i) => _MemberCard(group: group, member: members[i]),
+    );
   }
 }
 
@@ -430,64 +403,40 @@ class _MemberCard extends StatelessWidget {
   }
 
   void _confirmDelete(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('멤버 삭제'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+    showConfirmDeleteDialog(
+      context,
+      title: '멤버 삭제',
+      content: '"${member.name}"을 삭제할까요?',
+      extra: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.errorContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('"${member.name}"을 삭제할까요?'),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '이 멤버가 결제한 지출은 함께 삭제됩니다.\n분담에만 포함된 지출은 해당 멤버가 제외됩니다.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
+            Icon(
+              Icons.warning_amber_rounded,
+              size: 16,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '이 멤버가 결제한 지출은 함께 삭제됩니다.\n분담에만 포함된 지출은 해당 멤버가 제외됩니다.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
               ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () {
-              context.read<MemberBloc>().add(
-                    DeleteMember(groupId: group.id, memberId: member.id),
-                  );
-              Navigator.of(context).pop();
-            },
-            child: const Text('삭제'),
-          ),
-        ],
       ),
+      onConfirm: () => context.read<MemberBloc>().add(
+            DeleteMember(groupId: group.id, memberId: member.id),
+          ),
     );
   }
 }
@@ -561,7 +510,13 @@ class ExpensesTab extends StatelessWidget {
     if (state is ExpenseLoading || state is ExpenseInitial) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (state is ExpenseError) {
+    // CRUD/스트림 오류가 나도 직전까지 로드된 목록이 있으면 그대로 유지하고
+    // 스낵바(리스너)로만 알린다. 최초 로드 실패(previousExpenses == null)일 때만
+    // 전체 화면 오류를 보여준다.
+    final expenses = state is ExpenseLoaded
+        ? state.expenses
+        : (state is ExpenseError ? state.previousExpenses : null);
+    if (expenses == null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -580,27 +535,24 @@ class ExpensesTab extends StatelessWidget {
         ),
       );
     }
-    if (state is ExpenseLoaded) {
-      if (state.expenses.isEmpty) {
-        return const _EmptyHint(
-          icon: Icons.receipt_long_outlined,
-          message: '지출이 없습니다.\n추가 버튼으로 지출을 기록하세요.',
-        );
-      }
-      final memberMap = {for (final m in members) m.id: m.name};
-      return ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: state.expenses.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (ctx, i) => _ExpenseCard(
-          group: group,
-          expense: state.expenses[i],
-          members: members,
-          memberMap: memberMap,
-        ),
+    if (expenses.isEmpty) {
+      return const _EmptyHint(
+        icon: Icons.receipt_long_outlined,
+        message: '지출이 없습니다.\n추가 버튼으로 지출을 기록하세요.',
       );
     }
-    return const SizedBox();
+    final memberMap = {for (final m in members) m.id: m.name};
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: expenses.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (ctx, i) => _ExpenseCard(
+        group: group,
+        expense: expenses[i],
+        members: members,
+        memberMap: memberMap,
+      ),
+    );
   }
 }
 
@@ -707,31 +659,13 @@ class _ExpenseCard extends StatelessWidget {
   }
 
   void _confirmDelete(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('지출 삭제'),
-        content: Text('"${expense.title}" 지출을 삭제할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('취소'),
+    showConfirmDeleteDialog(
+      context,
+      title: '지출 삭제',
+      content: '"${expense.title}" 지출을 삭제할까요?',
+      onConfirm: () => context.read<ExpenseBloc>().add(
+            DeleteExpense(groupId: expense.groupId, expenseId: expense.id),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () {
-              context.read<ExpenseBloc>().add(
-                    DeleteExpense(
-                        groupId: expense.groupId, expenseId: expense.id),
-                  );
-              Navigator.of(context).pop();
-            },
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -752,27 +686,39 @@ class SettlementTab extends StatelessWidget {
           builder: (context, expenseState) {
             return BlocBuilder<SettlementBloc, SettlementState>(
               builder: (context, settlementState) {
-                if (memberState is MemberError) {
+                // CRUD/스트림 오류가 나도 직전까지 로드된 값이 있으면 그대로
+                // 정산을 계산해 보여주고, 최초 로드 실패일 때만 오류 화면.
+                final members = memberState is MemberLoaded
+                    ? memberState.members
+                    : (memberState is MemberError
+                        ? memberState.previousMembers
+                        : null);
+                final expenses = expenseState is ExpenseLoaded
+                    ? expenseState.expenses
+                    : (expenseState is ExpenseError
+                        ? expenseState.previousExpenses
+                        : null);
+                if (members == null && memberState is MemberError) {
                   return Center(
                       child: Text('멤버 로딩 오류: ${memberState.message}'));
                 }
-                if (expenseState is ExpenseError) {
+                if (expenses == null && expenseState is ExpenseError) {
                   return Center(
                       child: Text('지출 로딩 오류: ${expenseState.message}'));
                 }
-                if (memberState is! MemberLoaded ||
-                    expenseState is! ExpenseLoaded) {
+                if (members == null || expenses == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final summary = SettlementCalculator.calculate(
-                  memberState.members,
-                  expenseState.expenses,
-                );
+                final summary =
+                    SettlementCalculator.calculate(members, expenses);
                 final records = settlementState is SettlementLoaded
                     ? settlementState.records
-                    : <SettlementRecordModel>[];
+                    : (settlementState is SettlementError
+                        ? settlementState.previousRecords ??
+                            <SettlementRecordModel>[]
+                        : <SettlementRecordModel>[]);
                 return _SettlementView(
-                  members: memberState.members,
+                  members: members,
                   summary: summary,
                   groupName: groupName,
                   groupId: groupId,
@@ -967,33 +913,13 @@ class _SettlementView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    if (isDone)
-                      IconButton(
-                        icon: const Icon(Icons.undo, size: 18),
-                        tooltip: '완료 취소',
-                        onPressed: () =>
-                            context.read<SettlementBloc>().add(
-                                  UndoTransaction(
-                                    groupId: groupId,
-                                    recordId: record.id,
-                                  ),
-                                ),
-                      )
-                    else
-                      IconButton(
-                        icon: Icon(Icons.check_circle_outline,
-                            size: 20, color: Colors.green.shade600),
-                        tooltip: '완료',
-                        onPressed: () =>
-                            context.read<SettlementBloc>().add(
-                                  CompleteTransaction(
-                                    groupId: groupId,
-                                    fromId: t.fromId,
-                                    toId: t.toId,
-                                    amount: t.amount,
-                                  ),
-                                ),
-                      ),
+                    _TransactionActionButton(
+                      groupId: groupId,
+                      recordId: isDone ? record.id : null,
+                      fromId: t.fromId,
+                      toId: t.toId,
+                      amount: t.amount,
+                    ),
                   ],
                 ),
               ),
@@ -1047,6 +973,84 @@ extension on _SettlementView {
         duration: Duration(seconds: 2),
       ),
     );
+  }
+}
+
+/// 정산 완료/취소 버튼. 클릭 시 다음 SettlementBloc 상태가 도착할 때까지
+/// 비활성화해 연타로 인한 중복 정산 레코드 생성을 방지한다.
+class _TransactionActionButton extends StatefulWidget {
+  final String groupId;
+  final String? recordId; // non-null이면 완료됨(취소 버튼) 표시
+  final String fromId;
+  final String toId;
+  final double amount;
+
+  const _TransactionActionButton({
+    required this.groupId,
+    required this.recordId,
+    required this.fromId,
+    required this.toId,
+    required this.amount,
+  });
+
+  @override
+  State<_TransactionActionButton> createState() =>
+      _TransactionActionButtonState();
+}
+
+class _TransactionActionButtonState extends State<_TransactionActionButton> {
+  bool _pending = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocListener<SettlementBloc, SettlementState>(
+      listener: (context, state) {
+        if (_pending) setState(() => _pending = false);
+      },
+      child: widget.recordId != null
+          ? IconButton(
+              icon: _pending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.undo, size: 18),
+              tooltip: '완료 취소',
+              onPressed: _pending ? null : () => _undo(context),
+            )
+          : IconButton(
+              icon: _pending
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(Icons.check_circle_outline,
+                      size: 20, color: Colors.green.shade600),
+              tooltip: '완료',
+              onPressed: _pending ? null : () => _complete(context),
+            ),
+    );
+  }
+
+  void _undo(BuildContext context) {
+    setState(() => _pending = true);
+    context.read<SettlementBloc>().add(
+          UndoTransaction(groupId: widget.groupId, recordId: widget.recordId!),
+        );
+  }
+
+  void _complete(BuildContext context) {
+    setState(() => _pending = true);
+    context.read<SettlementBloc>().add(
+          CompleteTransaction(
+            groupId: widget.groupId,
+            fromId: widget.fromId,
+            toId: widget.toId,
+            amount: widget.amount,
+          ),
+        );
   }
 }
 

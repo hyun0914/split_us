@@ -38,7 +38,30 @@ class GroupRepository {
     });
   }
 
+  /// 그룹과 하위 컬렉션(members, expenses, settlement_records)을 모두 삭제
   Future<void> deleteGroup(String groupId) async {
-    await _collection.doc(groupId).delete();
+    final groupRef = _collection.doc(groupId);
+    await _deleteSubcollection(groupRef.collection('members'));
+    await _deleteSubcollection(groupRef.collection('expenses'));
+    await _deleteSubcollection(groupRef.collection('settlement_records'));
+    await groupRef.delete();
+  }
+
+  Future<void> _deleteSubcollection(
+    CollectionReference<Map<String, dynamic>> collection,
+  ) async {
+    final snap = await collection.get();
+    if (snap.docs.isEmpty) return;
+
+    // Firestore 배치는 최대 500건까지만 지원하므로 청크로 나눠 커밋
+    const chunkSize = 500;
+    for (var i = 0; i < snap.docs.length; i += chunkSize) {
+      final chunk = snap.docs.skip(i).take(chunkSize);
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in chunk) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
   }
 }

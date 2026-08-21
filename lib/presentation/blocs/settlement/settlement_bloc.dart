@@ -16,8 +16,12 @@ class SettlementBloc extends Bloc<SettlementEvent, SettlementState> {
     on<SettlementRecordsReceived>(
         (event, emit) => emit(SettlementLoaded(event.records)));
     on<SettlementRecordsErrorReceived>(
-        (event, emit) => emit(SettlementError(event.message)));
+        (event, emit) => emit(SettlementError(event.message,
+            previousRecords: _previousRecords)));
   }
+
+  List<SettlementRecordModel>? get _previousRecords =>
+      state is SettlementLoaded ? (state as SettlementLoaded).records : null;
 
   void _onLoad(LoadSettlementRecords event, Emitter<SettlementState> emit) {
     emit(SettlementLoading());
@@ -40,7 +44,7 @@ class SettlementBloc extends Bloc<SettlementEvent, SettlementState> {
       );
       await _repo.addRecord(event.groupId, record);
     } catch (e) {
-      emit(SettlementError(e.toString()));
+      emit(SettlementError(e.toString(), previousRecords: _previousRecords));
     }
   }
 
@@ -49,7 +53,7 @@ class SettlementBloc extends Bloc<SettlementEvent, SettlementState> {
     try {
       await _repo.deleteRecord(event.groupId, event.recordId);
     } catch (e) {
-      emit(SettlementError(e.toString()));
+      emit(SettlementError(e.toString(), previousRecords: _previousRecords));
     }
   }
 

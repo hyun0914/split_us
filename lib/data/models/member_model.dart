@@ -12,7 +12,7 @@ class MemberModel {
   });
 
   factory MemberModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
     return MemberModel(
       id: doc.id,
       name: data['name'] as String? ?? '',

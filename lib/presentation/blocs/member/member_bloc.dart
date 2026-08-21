@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:split_us/data/models/member_model.dart';
 import 'package:split_us/data/repositories/member_repository.dart';
 import 'member_event.dart';
 import 'member_state.dart';
@@ -16,8 +17,12 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
     on<MembersDataReceived>(
         (event, emit) => emit(MemberLoaded(event.members)));
     on<MembersErrorReceived>(
-        (event, emit) => emit(MemberError(event.message)));
+        (event, emit) => emit(MemberError(event.message,
+            previousMembers: _previousMembers)));
   }
+
+  List<MemberModel>? get _previousMembers =>
+      state is MemberLoaded ? (state as MemberLoaded).members : null;
 
   void _onLoad(LoadMembers event, Emitter<MemberState> emit) {
     emit(MemberLoading());
@@ -32,7 +37,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
     try {
       await _repo.addMember(event.groupId, event.name);
     } catch (e) {
-      emit(MemberError(e.toString()));
+      emit(MemberError(e.toString(), previousMembers: _previousMembers));
     }
   }
 
@@ -41,7 +46,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
     try {
       await _repo.updateMember(event.groupId, event.member);
     } catch (e) {
-      emit(MemberError(e.toString()));
+      emit(MemberError(e.toString(), previousMembers: _previousMembers));
     }
   }
 
@@ -50,7 +55,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
     try {
       await _repo.deleteMember(event.groupId, event.memberId);
     } catch (e) {
-      emit(MemberError(e.toString()));
+      emit(MemberError(e.toString(), previousMembers: _previousMembers));
     }
   }
 

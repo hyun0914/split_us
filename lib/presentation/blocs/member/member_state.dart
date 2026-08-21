@@ -20,7 +20,10 @@ class MemberLoaded extends MemberState {
 
 class MemberError extends MemberState {
   final String message;
-  const MemberError(this.message);
+  /// 실패 직전까지 로드돼 있던 목록. CRUD/스트림 오류로 화면 전체를
+  /// 에러로 덮지 않고 기존 목록을 유지하기 위해 사용.
+  final List<MemberModel>? previousMembers;
+  const MemberError(this.message, {this.previousMembers});
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, previousMembers];
 }

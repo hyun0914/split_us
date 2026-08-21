@@ -22,7 +22,7 @@ class ExpenseModel {
   });
 
   factory ExpenseModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
     return ExpenseModel(
       id: doc.id,
       groupId: data['groupId'] as String? ?? '',

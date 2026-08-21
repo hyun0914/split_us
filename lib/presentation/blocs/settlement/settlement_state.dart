@@ -20,7 +20,10 @@ class SettlementLoaded extends SettlementState {
 
 class SettlementError extends SettlementState {
   final String message;
-  const SettlementError(this.message);
+  /// 실패 직전까지 로드돼 있던 정산 완료 기록. CRUD/스트림 오류로 완료
+  /// 체크마크가 사라지지 않도록 이전 값을 유지하기 위해 사용.
+  final List<SettlementRecordModel>? previousRecords;
+  const SettlementError(this.message, {this.previousRecords});
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, previousRecords];
 }

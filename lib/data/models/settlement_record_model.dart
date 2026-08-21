@@ -16,7 +16,7 @@ class SettlementRecordModel {
   });
 
   factory SettlementRecordModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
     return SettlementRecordModel(
       id: doc.id,
       fromId: data['fromId'] as String? ?? '',

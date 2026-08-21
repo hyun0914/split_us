@@ -43,14 +43,26 @@ class MemberRepository {
       await doc.reference.delete();
     }
 
-    // 2. splitWith에 포함된 지출에서 해당 멤버 제거
+    // 2. splitWith에 포함된 지출에서 해당 멤버 제거 (splitAmounts도 함께 정리)
     final splitWithSnap = await expensesRef
         .where('splitWith', arrayContains: memberId)
         .get();
     for (final doc in splitWithSnap.docs) {
       final updated = List<String>.from(doc.data()['splitWith'] as List)
         ..remove(memberId);
-      await doc.reference.update({'splitWith': updated});
+      final update = <String, dynamic>{'splitWith': updated};
+
+      final splitAmounts = doc.data()['splitAmounts'];
+      if (splitAmounts != null) {
+        final updatedAmounts = Map<String, dynamic>.from(
+          splitAmounts as Map,
+        )..remove(memberId);
+        update['splitAmounts'] = updatedAmounts.isEmpty
+            ? FieldValue.delete()
+            : updatedAmounts;
+      }
+
+      await doc.reference.update(update);
     }
 
     // 3. 멤버 삭제

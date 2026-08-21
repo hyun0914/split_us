@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:split_us/data/models/expense_model.dart';
 import 'package:split_us/data/repositories/expense_repository.dart';
 import 'expense_event.dart';
 import 'expense_state.dart';
@@ -16,8 +17,12 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     on<ExpensesDataReceived>(
         (event, emit) => emit(ExpenseLoaded(event.expenses)));
     on<ExpensesErrorReceived>(
-        (event, emit) => emit(ExpenseError(event.message)));
+        (event, emit) => emit(ExpenseError(event.message,
+            previousExpenses: _previousExpenses)));
   }
+
+  List<ExpenseModel>? get _previousExpenses =>
+      state is ExpenseLoaded ? (state as ExpenseLoaded).expenses : null;
 
   void _onLoad(LoadExpenses event, Emitter<ExpenseState> emit) {
     emit(ExpenseLoading());
@@ -32,7 +37,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     try {
       await _repo.addExpense(event.expense);
     } catch (e) {
-      emit(ExpenseError(e.toString()));
+      emit(ExpenseError(e.toString(), previousExpenses: _previousExpenses));
     }
   }
 
@@ -41,7 +46,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     try {
       await _repo.updateExpense(event.expense);
     } catch (e) {
-      emit(ExpenseError(e.toString()));
+      emit(ExpenseError(e.toString(), previousExpenses: _previousExpenses));
     }
   }
 
@@ -50,7 +55,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     try {
       await _repo.deleteExpense(event.groupId, event.expenseId);
     } catch (e) {
-      emit(ExpenseError(e.toString()));
+      emit(ExpenseError(e.toString(), previousExpenses: _previousExpenses));
     }
   }
 

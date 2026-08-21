@@ -9,17 +9,20 @@ Flutter Web 기반 더치페이 정산 앱입니다.
 ## 주요 기능
 
 ### 그룹 관리
-- 그룹 생성 / 수정 / 삭제
+- 그룹 생성 / 수정 / 삭제 (삭제 시 하위 멤버/지출/정산기록 함께 삭제)
 - 멤버 추가 / 수정 / 삭제
-- 멤버 삭제 시 관련 지출 자동 처리 (결제 지출 삭제, 분담 지출에서 제외)
+- 멤버 삭제 시 관련 지출 자동 처리 (결제 지출 삭제, 분담 지출·직접 분할 금액에서 제외)
+- 삭제 동작은 모두 확인 다이얼로그를 거침
 
 ### 지출 관리
 - 지출 기록 (결제자, 금액, 분담 대상 지정)
-- 지출 수정 / 삭제
+- 균등 분할 / 직접 입력 불균등 분할 선택 가능
+- 지출 수정 / 삭제 (삭제 확인 다이얼로그 포함)
 
 ### 정산 계산
 - 최소 송금 횟수 알고리즘 (Greedy)
 - 멤버별 받을/줄 금액 표시
+- 정산 항목별 완료 처리 / 되돌리기 (정산 기록으로 별도 저장)
 - 정산 결과 클립보드 복사
 
 ### URL 딥링크
@@ -52,7 +55,7 @@ Flutter Web 기반 더치페이 정산 앱입니다.
 - Firebase Auth 기반 사용자 인증 (Google 로그인)
 - Firestore 보안 규칙으로 데이터 격리
   - 그룹: `ownerId == request.auth.uid` 만 접근
-  - 멤버/지출: 부모 그룹의 ownerId 검증 (하위 컬렉션)
+  - 멤버/지출/정산기록: 부모 그룹의 ownerId 검증 (하위 컬렉션)
 
 ### Firestore 컬렉션 구조
 
@@ -64,7 +67,11 @@ groups/{groupId}/members/{memberId}
   - name, joinedAt
 
 groups/{groupId}/expenses/{expenseId}
-  - title, amount, paidBy, splitWith, createdAt
+  - title, amount, paidBy, splitWith, splitAmounts?, createdAt
+  # splitAmounts: 불균등 분할 시 {memberId: amount}, 없으면 균등 분할
+
+groups/{groupId}/settlement_records/{recordId}
+  - fromId, toId, amount, completedAt
 ```
 
 ---
@@ -81,12 +88,12 @@ lib/
 │   ├── utils/         # SettlementCalculator, Responsive
 │   └── widgets/       # OfflineBanner
 ├── data/
-│   ├── models/        # GroupModel, MemberModel, ExpenseModel, SettlementModel
-│   └── repositories/  # GroupRepository, MemberRepository, ExpenseRepository, AuthRepository
+│   ├── models/        # GroupModel, MemberModel, ExpenseModel, SettlementModel, SettlementRecordModel
+│   └── repositories/  # GroupRepository, MemberRepository, ExpenseRepository, SettlementRepository, AuthRepository
 └── presentation/
-    ├── blocs/         # GroupBloc, MemberBloc, ExpenseBloc, AuthBloc
+    ├── blocs/         # GroupBloc, MemberBloc, ExpenseBloc, SettlementBloc, AuthBloc
     ├── pages/         # HomePage, GroupDetailPage, LoginPage, AdminPage
-    └── widgets/       # AddGroupDialog, AddMemberDialog, AddExpenseDialog
+    └── widgets/       # AddGroupDialog, AddMemberDialog, AddExpenseDialog, ConfirmDeleteDialog
 ```
 
 **BLoC 패턴**:
@@ -158,4 +165,5 @@ Firebase Console → Authentication → Settings → Authorized domains 에 배�
 flutter test
 ```
 
-- `test/settlement_calculator_test.dart`: 정산 계산 로직 단위 테스트 (8개)
+- `test/settlement_calculator_test.dart`: 정산 계산 로직 단위 테스트
+- `test/widget_test.dart`: 정산 계산 로직 / 모델 / BLoC 이벤트·상태 단위 테스트
