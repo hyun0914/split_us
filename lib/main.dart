@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:split_us/core/router/app_router.dart';
@@ -34,8 +33,8 @@ void main() async {
   // Firebase Web: IndexedDB에서 auth 상태 복원 완료까지 대기
   await FirebaseAuth.instance.authStateChanges().first;
 
-  // debug 빌드: 로그인 없이 자동 익명 로그인
-  if (kDebugMode && FirebaseAuth.instance.currentUser == null) {
+  // 로그인 없이 게스트로 바로 시작 (기존 세션이 있으면 재사용)
+  if (FirebaseAuth.instance.currentUser == null) {
     await FirebaseAuth.instance.signInAnonymously();
   }
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:split_us/core/services/test_data_service.dart';
-import 'package:split_us/data/repositories/auth_repository.dart';
 import 'package:split_us/presentation/blocs/auth/auth_bloc.dart';
 import 'package:split_us/presentation/blocs/auth/auth_state.dart';
 import 'package:split_us/presentation/blocs/group/group_state.dart';
@@ -88,16 +87,13 @@ class _AdminPageState extends State<AdminPage> {
                       }
                       final user = state.user;
                       final isAnon = user.isAnonymous;
-                      final remaining = context
-                          .read<AuthRepository>()
-                          .anonymousSessionRemaining;
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _InfoRow(
                             label: '유형',
-                            value: isAnon ? '익명 (개발자)' : 'Google',
+                            value: isAnon ? '게스트' : 'Google',
                           ),
                           if (!isAnon) ...[
                             _InfoRow(label: '이름', value: user.displayName ?? '-'),
@@ -109,10 +105,6 @@ class _AdminPageState extends State<AdminPage> {
                             monospace: true,
                             copyable: true,
                           ),
-                          if (isAnon && remaining != null) ...[
-                            const SizedBox(height: 8),
-                            _AnonymousSessionTimer(remaining: remaining),
-                          ],
                         ],
                       );
                     },
@@ -428,47 +420,6 @@ class _ScenarioTile extends StatelessWidget {
       trailing: FilledButton.tonal(
         onPressed: onTap,
         child: const Text('생성'),
-      ),
-    );
-  }
-}
-
-class _AnonymousSessionTimer extends StatelessWidget {
-  final Duration remaining;
-  const _AnonymousSessionTimer({required this.remaining});
-
-  @override
-  Widget build(BuildContext context) {
-    final h = remaining.inHours;
-    final m = remaining.inMinutes % 60;
-    final isLow = remaining.inHours < 2;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: isLow ? Colors.orange.shade50 : Colors.blue.shade50,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isLow ? Colors.orange.shade200 : Colors.blue.shade200,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.timer_outlined,
-            size: 14,
-            color: isLow ? Colors.orange.shade700 : Colors.blue.shade700,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '세션 만료까지 $h시간 $m분',
-            style: TextStyle(
-              fontSize: 12,
-              color: isLow ? Colors.orange.shade800 : Colors.blue.shade800,
-            ),
-          ),
-        ],
       ),
     );
   }

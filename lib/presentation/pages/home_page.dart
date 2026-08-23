@@ -145,12 +145,25 @@ class _HomePageState extends State<HomePage> {
               tooltip: '개발자 도구',
               onPressed: () => context.push('/admin'),
             ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: '로그아웃',
-            onPressed: () => context
-                .read<AuthBloc>()
-                .add(const AuthSignOutRequested()),
+          BlocBuilder<AuthBloc, AuthState>(
+            builder: (context, state) {
+              final isGuest = state is AuthAuthenticated &&
+                  state.user.isAnonymous;
+              if (isGuest) {
+                return IconButton(
+                  icon: const Icon(Icons.person_add_alt_outlined),
+                  tooltip: 'Google 계정 연결',
+                  onPressed: () => context.push('/login'),
+                );
+              }
+              return IconButton(
+                icon: const Icon(Icons.logout),
+                tooltip: '로그아웃',
+                onPressed: () => context
+                    .read<AuthBloc>()
+                    .add(const AuthSignOutRequested()),
+              );
+            },
           ),
         ],
       ),
@@ -218,6 +231,7 @@ class _UserAvatarButton extends StatelessWidget {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
         final user = state is AuthAuthenticated ? state.user : null;
+        final isGuest = user?.isAnonymous ?? false;
         final photoUrl = user?.photoURL;
         final initial = user?.displayName?.isNotEmpty == true
             ? user!.displayName![0].toUpperCase()
@@ -228,7 +242,9 @@ class _UserAvatarButton extends StatelessWidget {
         return PopupMenuButton<String>(
           tooltip: '계정 메뉴',
           onSelected: (value) {
-            if (value == 'signout') {
+            if (value == 'link') {
+              context.push('/login');
+            } else if (value == 'signout') {
               context.read<AuthBloc>().add(const AuthSignOutRequested());
             }
           },
@@ -239,9 +255,7 @@ class _UserAvatarButton extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user?.isAnonymous == true
-                        ? '[개발자 익명 계정]'
-                        : (user?.displayName ?? ''),
+                    isGuest ? '게스트로 사용 중' : (user?.displayName ?? ''),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   if (user?.email != null)
@@ -256,16 +270,28 @@ class _UserAvatarButton extends StatelessWidget {
               ),
             ),
             const PopupMenuDivider(),
-            const PopupMenuItem(
-              value: 'signout',
-              child: Row(
-                children: [
-                  Icon(Icons.logout, size: 18),
-                  SizedBox(width: 8),
-                  Text('로그아웃'),
-                ],
+            if (isGuest)
+              const PopupMenuItem(
+                value: 'link',
+                child: Row(
+                  children: [
+                    Icon(Icons.person_add_alt_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('Google 계정 연결'),
+                  ],
+                ),
+              )
+            else
+              const PopupMenuItem(
+                value: 'signout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout, size: 18),
+                    SizedBox(width: 8),
+                    Text('로그아웃'),
+                  ],
+                ),
               ),
-            ),
           ],
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),

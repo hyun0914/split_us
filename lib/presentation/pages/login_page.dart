@@ -11,8 +11,20 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final canGoBack = context.canPop();
 
     return Scaffold(
+      appBar: canGoBack
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: '닫기',
+                onPressed: () => context.pop(),
+              ),
+            )
+          : null,
       body: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
           // Firebase가 세션을 복원하면 자동으로 홈으로 이동
@@ -63,7 +75,8 @@ class LoginPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '함께 쓰고, 쉽게 정산하세요',
+                          'Google 계정을 연결하면\n기기가 바뀌어도 데이터를 지킬 수 있어요',
+                          textAlign: TextAlign.center,
                           style: Theme.of(context)
                               .textTheme
                               .bodyMedium
@@ -71,7 +84,7 @@ class LoginPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 48),
 
-                        // Google 로그인 버튼 (release/profile 빌드 전용)
+                        // Google 계정 연결/로그인 버튼
                         BlocBuilder<AuthBloc, AuthState>(
                           builder: (context, state) {
                             final isLoading = state is AuthLoading;
@@ -104,7 +117,7 @@ class LoginPage extends StatelessWidget {
                                         children: [
                                           _GoogleLogo(),
                                           const SizedBox(width: 12),
-                                          const Text('Google로 시작하기'),
+                                          const Text('Google 계정 연결하기'),
                                         ],
                                       ),
                               ),

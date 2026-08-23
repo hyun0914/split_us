@@ -12,9 +12,6 @@ final GoRouter appRouter = GoRouter(
   refreshListenable: AuthStateNotifier.instance,
   redirect: (context, state) {
     final user = FirebaseAuth.instance.currentUser;
-    final isLoggedIn = user != null;
-    final isAnon = user?.isAnonymous ?? false;
-    final isPaused = AuthStateNotifier.instance.devSessionPaused;
     final location = state.matchedLocation;
     final isLoginRoute = location == '/login';
     final isAdminRoute = location == '/admin';
@@ -22,11 +19,11 @@ final GoRouter appRouter = GoRouter(
     // /admin은 debug 빌드에서만 접근 가능
     if (isAdminRoute && !kDebugMode) return '/';
 
-    // 익명 세션 pause 중 → 로그인 페이지 허용 (Firebase 세션은 살아있음)
-    if (isAnon && isPaused && isLoginRoute) return null;
+    // 게스트 세션이 항상 자동으로 만들어지므로 user는 보통 null이 아니지만,
+    // 초기화 경합 등 예외 상황을 대비한 안전장치
+    if (user == null && !isLoginRoute) return '/login';
 
-    if (!isLoggedIn && !isLoginRoute) return '/login';
-    if (isLoggedIn && !isPaused && isLoginRoute) return '/';
+    // /login은 계정 연결(Google) 화면으로, 로그인 여부와 무관하게 접근 가능
     return null;
   },
   routes: [
