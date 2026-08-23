@@ -34,6 +34,10 @@ Flutter Web 기반 더치페이 정산 앱입니다.
 - Mobile: 리스트 + 네비게이션 레이아웃
 - 기준: 600px 브레이크포인트
 
+### 인증
+- 로그인 없이 게스트(익명)로 바로 시작
+- 필요할 때 Google 계정을 연결하면 기기가 바뀌어도 데이터 유지 (기존 게스트 데이터는 계정에 그대로 연결됨)
+
 ---
 
 ## 기술 스택
@@ -42,7 +46,7 @@ Flutter Web 기반 더치페이 정산 앱입니다.
 |------|------|
 | 프레임워크 | Flutter Web (Dart SDK ^3.10.8) |
 | 데이터베이스 | Firebase Firestore |
-| 인증 | Firebase Auth (Google 로그인) |
+| 인증 | Firebase Auth (게스트 기본 + Google 계정 선택적 연결) |
 | 상태관리 | flutter_bloc ^9.1.1 |
 | 라우팅 | go_router ^17.2.1 |
 | UI | Material 3 |
@@ -52,8 +56,11 @@ Flutter Web 기반 더치페이 정산 앱입니다.
 
 ## 보안
 
-- Firebase Auth 기반 사용자 인증 (Google 로그인)
-- Firestore 보안 규칙으로 데이터 격리
+- Firebase Auth 기반 사용자 인증 (게스트/익명 기본 + Google 계정 선택적 연결)
+  - 앱 시작 시 항상 익명 세션으로 바로 진입, 로그인 강제 게이트 없음
+  - Google 계정 연결은 `linkWithPopup`으로 기존 익명 계정에 연결되어 게스트 데이터가 유지됨
+    (단, 그 Google 계정이 이미 다른 uid로 가입돼 있으면 연결 대신 해당 계정으로 전환되며 이 기기의 게스트 데이터는 이어지지 않음)
+- Firestore 보안 규칙으로 데이터 격리 (익명/Google 구분 없이 `ownerId == request.auth.uid`만 검사)
   - 그룹: `ownerId == request.auth.uid` 만 접근
   - 멤버/지출/정산기록: 부모 그룹의 ownerId 검증 (하위 컬렉션)
 
@@ -127,14 +134,10 @@ lib/
    ```
 
 > `lib/firebase_options.dart`는 보안상 gitignore 처리되어 있습니다.  
-> debug 빌드에서는 익명 로그인으로 자동 진입합니다.
+> 로그인 없이 항상 게스트(익명) 세션으로 바로 진입합니다 (debug/release 공통).
 
-### Google 로그인 테스트
-```bash
-flutter run -d chrome --profile
-# 또는
-flutter build web && firebase serve
-```
+### Google 계정 연결 테스트
+사이드바 계정 메뉴 → **Google 계정 연결**에서 확인 가능합니다. 팝업 기반 로그인이라 배포 도메인(또는 `localhost`)이 Firebase Console → Authentication → Settings → Authorized domains에 등록되어 있어야 합니다.
 
 ---
 
@@ -142,8 +145,10 @@ flutter build web && firebase serve
 
 ```bash
 flutter build web --release
-firebase deploy --project <project-id>
+firebase deploy --only hosting --project split-us-6eb5a
 ```
+
+> 이 저장소에는 `.firebaserc`가 없어 `--project` 플래그를 매번 명시해야 합니다.
 
 Firebase Console → Authentication → Settings → Authorized domains 에 배포 도메인 등록 필요.
 
